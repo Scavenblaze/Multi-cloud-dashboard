@@ -4,6 +4,8 @@ AWS, Google Cloud and Azure spend in one place. It imports each provider's billi
 
 Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel with a daily Vercel Cron job.
 
+**Live demo:** https://multi-cloud-dashboard-murex.vercel.app (sample data)
+
 | Page | What it shows |
 | --- | --- |
 | **Overview** | Spend, month-to-date and forecast, daily cost by provider, cost by team tag and top services, recent spikes |
