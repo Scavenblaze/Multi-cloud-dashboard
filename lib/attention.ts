@@ -1,0 +1,41 @@
+import { collections } from "./mongodb";
+import { addDays } from "./dates";
+import { detectSpikes } from "./anomalies";
+import { evaluateBudgets } from "./budgets";
+import { getRecommendations } from "./recommendations";
+import { emailConfigured } from "./email";
+import { getBounds } from "./queries";
+
+export async function getAttention() {
+  const bounds = await getBounds();
+  if (!bounds) return null;
+  const { costs } = await collections();
+  const since = addDays(bounds.max, -29);
+  const [spikes, { evaluations }, recs, [tagRow]] = await Promise.all([
+    detectSpikes({ from: addDays(bounds.max, -6), to: bounds.max, scopes: ["total", "provider", "team"] }),
+    evaluateBudgets(),
+    getRecommendations(),
+    costs
+      .aggregate<{ total: number; untagged: number }>([
+        { $match: { date: { $gte: since } } },
+        {
+          $group: {
+            _id: null,
+            total: { $sum: "$cost" },
+            untagged: { $sum: { $cond: [{ $eq: ["$team", "untagged"] }, "$cost", 0] } },
+          },
+        },
+      ])
+      .toArray(),
+  ]);
+  return {
+    dataThrough: bounds.max,
+    spikes,
+    budgets: evaluations.filter((e) => e.status !== "ok"),
+    recs: recs.items,
+    savings: recs.items.reduce((a, r) => a + r.monthlySavings, 0),
+    untaggedShare: tagRow?.total ? tagRow.untagged / tagRow.total : 0,
+    untagged: tagRow?.untagged ?? 0,
+    emailOn: emailConfigured(),
+  };
+}
