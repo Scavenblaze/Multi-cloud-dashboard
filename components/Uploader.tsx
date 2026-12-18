@@ -1,0 +1,85 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+
+interface Result {
+  filename: string;
+  ok: boolean;
+  kind?: string;
+  rows?: number;
+  inserted?: number;
+  updated?: number;
+  warnings?: string[];
+  error?: string;
+}
+
+// Vercel caps serverless request bodies at 4.5 MB, so each file goes up in its own request.
+const MAX_BYTES = 4.4 * 1024 * 1024;
+
+export function Uploader() {
+  const [results, setResults] = useState<Result[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [drag, setDrag] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const router = useRouter();
+
+  async function upload(files: FileList | File[]) {
+    setBusy(true);
+    const out: Result[] = [];
+    for (const file of Array.from(files)) {
+      if (file.size > MAX_BYTES) {
+        out.push({ filename: file.name, ok: false, error: `${(file.size / 1048576).toFixed(1)} MB is over the 4.4 MB per-file limit. Split the export by day/month, or load it with scripts/import.ts.` });
+        setResults([...out]);
+        continue;
+      }
+      const body = new FormData();
+      body.append("file", file);
+      try {
+        const res = await fetch("/api/import", { method: "POST", body });
+        const json = await res.json();
+        out.push(res.ok ? { filename: file.name, ok: true, ...json } : { filename: file.name, ok: false, error: json.error ?? res.statusText });
+      } catch (err) {
+        out.push({ filename: file.name, ok: false, error: String(err) });
+      }
+      setResults([...out]);
+    }
+    setBusy(false);
+    router.refresh();
+  }
+
+  return (
+    <div>
+      <div
+        className={`dropzone${drag ? " active" : ""}`}
+        onDragOver={(e) => { e.preventDefault(); setDrag(true); }}
+        onDragLeave={() => setDrag(false)}
+        onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); }}
+      >
+        <p style={{ margin: "0 0 10px" }}>Drop CSV exports here (AWS CUR, GCP billing export, Azure cost export, or resource inventory)</p>
+        <input ref={input} type="file" accept=".csv,text/csv" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
+        <button type="button" className="btn btn-primary" disabled={busy} onClick={() => input.current?.click()}>
+          {busy ? "Importing…" : "Choose files"}
+        </button>
+        <p className="small" style={{ margin: "10px 0 0" }}>The format is detected from the header row. Re-importing the same file updates rows instead of duplicating them.</p>
+      </div>
+      {results.length ? (
+        <table style={{ marginTop: 14 }}>
+          <thead><tr><th>File</th><th>Detected</th><th className="num">Rows</th><th className="num">New</th><th className="num">Updated</th><th>Notes</th></tr></thead>
+          <tbody>
+            {results.map((r, i) => (
+              <tr key={i}>
+                <td>{r.filename}</td>
+                <td>{r.ok ? <span className="badge">{r.kind}</span> : <span style={{ color: "var(--critical)" }}>Failed</span>}</td>
+                <td className="num">{r.rows ?? "—"}</td>
+                <td className="num">{r.inserted ?? "—"}</td>
+                <td className="num">{r.updated ?? "—"}</td>
+                <td className="small muted">{r.error ?? r.warnings?.join(" ") ?? ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      ) : null}
+    </div>
+  );
+}
