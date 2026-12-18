@@ -18,32 +18,35 @@ export function BudgetForm({ teams }: { teams: string[] }) {
           <input name="name" required placeholder="e.g. Web team" />
         </label>
         <label className="field">
-          Scope
+          Applies to
           <select name="scope" defaultValue="total">
             <option value="total">All clouds</option>
-            <option value="provider:aws">AWS</option>
-            <option value="provider:gcp">Google Cloud</option>
-            <option value="provider:azure">Azure</option>
-            {teams.map((t) => (
-              <option key={t} value={`team:${t}`}>Team: {t}</option>
-            ))}
+            <optgroup label="One cloud">
+              <option value="provider:aws">AWS</option>
+              <option value="provider:gcp">Google Cloud</option>
+              <option value="provider:azure">Azure</option>
+            </optgroup>
+            {teams.length ? (
+              <optgroup label="One team">
+                {teams.map((t) => (
+                  <option key={t} value={`team:${t}`}>{t}</option>
+                ))}
+              </optgroup>
+            ) : null}
           </select>
         </label>
         <label className="field">
-          Monthly limit (USD)
+          Monthly limit ($)
           <input name="monthlyLimit" type="number" min="1" step="1" required placeholder="5000" />
         </label>
         <label className="field">
           Alert emails
-          <input name="emails" placeholder="finops@example.com" />
+          <input name="emails" placeholder="Optional, comma-separated" />
         </label>
-        <SubmitButton className="btn btn-primary" pendingText="Saving…">Add budget</SubmitButton>
+        <SubmitButton className="btn btn-primary" pendingText="Adding…">Add budget</SubmitButton>
       </div>
-      {state?.error ? <p className="small" style={{ color: "var(--critical)" }}>{state.error}</p> : null}
-      <p className="small muted" style={{ marginBottom: 0 }}>
-        Alerts fire at 80% and 100% of the limit, and once a month if the run-rate forecast exceeds it. With no emails here,
-        ALERT_EMAIL_TO is used.
-      </p>
+      {state?.error ? <p className="error-text">{state.error}</p> : null}
+      <p className="hint">You&apos;ll get an email when spending passes 80% and 100% of the limit, and once if the forecast says the month will end over it. Leave emails empty to use the default recipients from Settings.</p>
     </form>
   );
 }
