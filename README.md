@@ -8,12 +8,13 @@ Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel wit
 
 | Page | What it shows |
 | --- | --- |
-| **Overview** | Spend, month-to-date and forecast, daily cost by provider, cost by team tag and top services, recent spikes |
-| **Explore** | Any dimension (provider, service, team, category, account, region) with share, daily average, week-over-week change and trend |
-| **Anomalies** | Daily cost vs 7-day average and threshold for any scope, plus every detected spike with its likely drivers |
-| **Recommendations** | Idle / oversized VMs and unattached disks, ranked by monthly savings from actual billed cost |
-| **Budgets & alerts** | Budgets per cloud, team or company with forecasts; alert history; "run checks now" |
-| **Import data** | CSV upload with format auto-detection, a sample-data generator, and import history |
+| **Overview** | What needs attention (spikes, budgets at risk, savings, untagged spend), spend and forecast, daily cost by cloud, cost by team and top services |
+| **Explore costs** | Any dimension (cloud, service, team, category, account, region) with share, daily average, week-over-week change and trend |
+| **Spikes** | Daily cost vs its 7-day average for any scope, plus every detected spike with its likely cause |
+| **Recommendations** | Idle / oversized VMs and unattached disks, ranked by monthly savings, each with the CLI command that fixes it |
+| **Budgets & alerts** | Budgets per cloud, team or company with forecasts, and the alert history |
+| **Import data** | CSV upload with format detection, where to find each cloud's export, sample data, import history |
+| **Settings** | Setup checklist, email alert configuration with a test email, and the detection rules |
 
 ## Deploy to Vercel
 
@@ -35,15 +36,16 @@ To set it up by hand instead: import the repo in Vercel, add the environment var
 | `MONGODB_URI` | yes | MongoDB connection string |
 | `MONGODB_DB` | no | Database name (default `cloud_costs`) |
 | `CRON_SECRET` | yes in production | Protects `/api/cron/daily`; Vercel Cron sends it automatically |
-| `RESEND_API_KEY`, `ALERT_EMAIL_FROM` | for email | Alerts are sent through [Resend](https://resend.com). `ALERT_EMAIL_FROM` must be on a domain you verified there |
+| `RESEND_API_KEY` | for email | Alerts are sent through [Resend](https://resend.com). The Resend integration in the Vercel Marketplace sets it |
 | `ALERT_EMAIL_TO` | for email | Default recipients (spike alerts, and budgets with no emails of their own) |
+| `ALERT_EMAIL_FROM` | no | Defaults to Resend's shared `onboarding@resend.dev`, which only delivers to your own Resend account address. Use an address on a domain verified in Resend to email anyone |
 | `APP_URL` | no | Link back to the dashboard in alert emails |
 | `DASHBOARD_PASSWORD`, `DASHBOARD_USER` | no | HTTP Basic auth for the whole app (user defaults to `admin`) |
 | `SPIKE_THRESHOLD` / `SPIKE_MIN_DELTA` | no | Default `0.4` (40%) and `$25` minimum increase |
 | `ALERT_LOOKBACK_DAYS` | no | Only alert on spikes in the latest N days of data (default 3) |
 | `TEAM_TAG_KEYS` | no | Tag/label keys read as the team (default `team,owner-team,owner_team,cost-center,costcenter`) |
 
-Without email settings, everything still works: alerts are detected, logged on the Budgets page and marked "not sent".
+Without email settings, everything still works: alerts are detected, logged on the Budgets page and marked "not sent". They are sent on the next check once email is set up, if they are still current. **Settings → Send test email** confirms delivery.
 
 ## Local development
 
