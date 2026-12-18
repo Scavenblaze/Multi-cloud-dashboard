@@ -1,0 +1,103 @@
+# Multi-cloud cost dashboard
+
+AWS, Google Cloud and Azure spend in one place. It imports each provider's billing export (CSV), normalizes them into one MongoDB schema, and uses aggregation pipelines to show cost by **provider, service, team tag and day**. It flags **cost spikes** (any day more than 40% above its trailing 7-day average), sends **budget and spike alerts by email**, and **recommends cuts** (idle VMs, unattached disks, oversized instances).
+
+Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel with a daily Vercel Cron job.
+
+| Page | What it shows |
+| --- | --- |
+| **Overview** | Spend, month-to-date and forecast, daily cost by provider, cost by team tag and top services, recent spikes |
+| **Explore** | Any dimension (provider, service, team, category, account, region) with share, daily average, week-over-week change and trend |
+| **Anomalies** | Daily cost vs 7-day average and threshold for any scope, plus every detected spike with its likely drivers |
+| **Recommendations** | Idle / oversized VMs and unattached disks, ranked by monthly savings from actual billed cost |
+| **Budgets & alerts** | Budgets per cloud, team or company with forecasts; alert history; "run checks now" |
+| **Import data** | CSV upload with format auto-detection, a sample-data generator, and import history |
+
+## Deploy to Vercel
+
+You need a Vercel account and a MongoDB database. The MongoDB Atlas free tier works, and the setup script can install it from the Vercel Marketplace for you.
+
+```bash
+npm install
+npm run setup:vercel
+```
+
+The script logs in, links the project, connects MongoDB (Atlas integration, or `MONGODB_URI` from your shell), generates `CRON_SECRET`, copies any optional settings you have exported (`RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`, `DASHBOARD_PASSWORD`), and deploys to production. Then open the URL and click **Load sample data**.
+
+To set it up by hand instead: import the repo in Vercel, add the environment variables below, and deploy. If you bring your own Atlas cluster, allow connections from Vercel (Atlas → Network Access → `0.0.0.0/0`, or Vercel's static IPs on paid plans).
+
+### Environment variables
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `MONGODB_URI` | yes | MongoDB connection string |
+| `MONGODB_DB` | no | Database name (default `cloud_costs`) |
+| `CRON_SECRET` | yes in production | Protects `/api/cron/daily`; Vercel Cron sends it automatically |
+| `RESEND_API_KEY`, `ALERT_EMAIL_FROM` | for email | Alerts are sent through [Resend](https://resend.com). `ALERT_EMAIL_FROM` must be on a domain you verified there |
+| `ALERT_EMAIL_TO` | for email | Default recipients (spike alerts, and budgets with no emails of their own) |
+| `APP_URL` | no | Link back to the dashboard in alert emails |
+| `DASHBOARD_PASSWORD`, `DASHBOARD_USER` | no | HTTP Basic auth for the whole app (user defaults to `admin`) |
+| `SPIKE_THRESHOLD` / `SPIKE_MIN_DELTA` | no | Default `0.4` (40%) and `$25` minimum increase |
+| `ALERT_LOOKBACK_DAYS` | no | Only alert on spikes in the latest N days of data (default 3) |
+| `TEAM_TAG_KEYS` | no | Tag/label keys read as the team (default `team,owner-team,owner_team,cost-center,costcenter`) |
+
+Without email settings, everything still works: alerts are detected, logged on the Budgets page and marked "not sent".
+
+## Local development
+
+```bash
+docker run -d --name mongo -p 27017:27017 mongo:8   # or use an Atlas URI
+cp .env.example .env.local                           # set MONGODB_URI=mongodb://localhost:27017
+npm install
+npm run seed      # load 90 days of sample data (or use the button in the app)
+npm run dev       # http://localhost:3000
+```
+
+Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv ...` imports exports of any size directly. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets.
+
+## How it works
+
+### One schema for three clouds
+
+Each export is parsed by a provider-specific adapter ([lib/parsers](lib/parsers)), then rolled up to one document per resource per day in `cost_records`:
+
+```ts
+{ _id, provider: "aws" | "gcp" | "azure", date /* UTC day */, accountId, accountName,
+  service /* "EC2", "BigQuery", "Managed Disks" */, serviceRaw, category /* compute, storage, … */,
+  sku, resourceId /* lowercased */, region, team /* from tags, or "untagged" */, env, tags,
+  usageAmount, usageUnit, listCost, cost /* net of credits */, currency, importId, importedAt }
+```
+
+| Provider | Export | Notes |
+| --- | --- | --- |
+| AWS | Cost and Usage Report, legacy (`lineItem/…`) or CUR 2.0 (`line_item_…`) | EBS, NAT Gateway and data transfer are split out of `AmazonEC2`; tags come from `resourceTags/user:*` or `resource_tags` |
+| Google Cloud | BigQuery billing export saved as CSV (dotted or underscored names) | `credits` (JSON array or number) are netted into `cost`; labels as JSON `[{key,value}]`; Persistent Disk and egress are split out of Compute Engine |
+| Azure | Cost Management export (EA/MCA actual or amortized) | US dates, brace-less `"k": "v"` tag blobs, Managed Disks split out of Storage |
+| Inventory | `provider, resource_id, resource_type, size, vcpus, memory_gb, state, attached_to, avg_cpu_pct_14d, max_cpu_pct_14d, avg_mem_pct_14d, region, team` | Billing exports carry no CPU or attachment data, so recommendations need this snapshot (e.g. from CloudWatch, Cloud Monitoring or Azure Monitor) |
+
+The format is detected from the header row. Each record's `_id` is a hash of its daily grain, so re-importing a file (such as AWS's re-delivered month-to-date CUR) replaces rows instead of double-counting them.
+
+### Aggregations
+
+- **Breakdowns** ([lib/queries.ts](lib/queries.ts)): one `$facet` pipeline returns the total, previous period, provider, day × provider, service, team × provider and category groupings in a single round trip.
+- **Spikes** ([lib/anomalies.ts](lib/anomalies.ts)): `$group` by scope and day, then `$setWindowFields` with `window: { range: [-7, -1], unit: "day" }` averages the 7 calendar days *before* each day, so a spike doesn't inflate its own baseline. A day is flagged when `cost > 1.4 × avg7` and at least `$25` above it, with at least 5 days of history. This runs for the total, each provider, each team and each service in one `$facet`. Likely drivers are the services with the biggest increase over their own baseline that day.
+- **Recommendations** ([lib/recommendations.ts](lib/recommendations.ts)): the inventory is joined to the last 30 days of billing with `$lookup`, the run rate is computed, and each resource is classified with `$switch`:
+  - **Idle VM**: running, average CPU < 5% and peak < 15% over 14 days, so stop it (saves 100%)
+  - **Oversized**: average CPU < 20%, peak < 50%, at least 4 vCPUs, so drop one size, e.g. `m5.4xlarge → m5.2xlarge` (saves about 50%)
+  - **Unattached disk**: snapshot, then delete (saves 100%, less the snapshot cost)
+- **Budgets** ([lib/budgets.ts](lib/budgets.ts)): month-to-date plus a forecast of `MTD + trailing 7-day average × days left`. Alerts fire at 80% and 100% of the limit, and once a month when the forecast exceeds it.
+
+Date ranges are anchored to the **latest day in the data**, not today, because billing exports lag by a day or more.
+
+### Alerts
+
+`/api/cron/daily` runs at 08:00 UTC (see [vercel.json](vercel.json)). It detects spikes in the latest 3 days of data and budget crossings, skips anything already notified (the dedupe key is the `_id` in the `alerts` collection), and sends one digest email per recipient list. Failed sends are retried on the next run. Run it any time with **Run alert checks now** on the Budgets page.
+
+### Limits
+
+- Vercel caps request bodies at 4.5 MB, so the uploader sends one file per request and rejects larger files. For big CURs, split by day or month, or use `npm run import` locally against the same database.
+- Costs are stored in the export's currency with no FX conversion; non-USD imports produce a warning.
+
+## Sample data
+
+[lib/sample.ts](lib/sample.ts) generates 90 days (ending yesterday) of about $27k a month of spend across 5 teams, in each provider's real column format, so it runs through the same parsers as a real upload. It contains planted findings: a runaway BigQuery query (company-wide spike), an AWS egress spike, a Lambda retry storm, Azure Log Analytics debug logging left on (recent, so it triggers an email), 3 idle VMs, 3 oversized instances and 4 unattached disks.
