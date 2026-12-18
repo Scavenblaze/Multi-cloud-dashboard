@@ -1,80 +1,79 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { PROVIDER_LABEL, type Provider } from "@/lib/types";
 
-export function ProviderDot({ provider }: { provider: Provider }) {
-  return <span className="dot" style={{ background: `var(--${provider})` }} aria-hidden />;
-}
+export type Tone = "ok" | "warn" | "bad" | "info";
 
-export function ProviderBadge({ provider }: { provider: Provider }) {
+const PATHS: Record<Tone, ReactNode> = {
+  ok: <path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Zm3.9 6.3-4.6 5a.9.9 0 0 1-1.3 0l-2-2.1a.9.9 0 1 1 1.3-1.2l1.3 1.4 4-4.3a.9.9 0 1 1 1.3 1.2Z" />,
+  warn: <path d="M11.1 2.3a1.3 1.3 0 0 0-2.2 0L1.2 15.6A1.3 1.3 0 0 0 2.3 17.5h15.4a1.3 1.3 0 0 0 1.1-1.9L11.1 2.3ZM10 6.4c.5 0 .9.4.9.9v4.2a.9.9 0 0 1-1.8 0V7.3c0-.5.4-.9.9-.9Zm0 9.1a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2Z" />,
+  bad: <path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Zm0 3.8c.5 0 .9.4.9.9v4.6a.9.9 0 0 1-1.8 0V6.2c0-.5.4-.9.9-.9Zm0 9.8a1.1 1.1 0 1 1 0-2.2 1.1 1.1 0 0 1 0 2.2Z" />,
+  info: <path d="M10 1.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17Zm0 4a1.1 1.1 0 1 1 0 2.2 1.1 1.1 0 0 1 0-2.2Zm1.2 9.2H8.8a.8.8 0 0 1 0-1.6h.3V10h-.2a.8.8 0 0 1 0-1.6H10c.5 0 .9.4.9.9v3.8h.3a.8.8 0 0 1 0 1.6Z" />,
+};
+
+export function Icon({ tone }: { tone: Tone }) {
   return (
-    <span className="badge">
-      <ProviderDot provider={provider} />
-      {PROVIDER_LABEL[provider]}
-    </span>
+    <svg className={`ico tone-${tone}`} viewBox="0 0 20 20" fill="currentColor" aria-hidden>
+      {PATHS[tone]}
+    </svg>
   );
 }
 
-const ICONS = {
-  ok: (
-    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-      <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm3.2 5.3-3.8 4.2a.75.75 0 0 1-1.1 0L4.8 9a.75.75 0 1 1 1.1-1l1 1.1 3.2-3.6a.75.75 0 1 1 1.1 1Z" />
-    </svg>
-  ),
-  warn: (
-    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-      <path d="M8.9 1.6a1 1 0 0 0-1.8 0L.6 13.4A1 1 0 0 0 1.5 15h13a1 1 0 0 0 .9-1.6L8.9 1.6ZM8 5a.75.75 0 0 1 .75.75v3.5a.75.75 0 0 1-1.5 0v-3.5A.75.75 0 0 1 8 5Zm0 8a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
-    </svg>
-  ),
-  bad: (
-    <svg viewBox="0 0 16 16" fill="currentColor" aria-hidden>
-      <path d="M8 1a7 7 0 1 0 0 14A7 7 0 0 0 8 1Zm0 3a.75.75 0 0 1 .75.75v4a.75.75 0 0 1-1.5 0v-4A.75.75 0 0 1 8 4Zm0 8.2a1 1 0 1 1 0-2 1 1 0 0 1 0 2Z" />
-    </svg>
-  ),
-};
-
-export function Status({ tone, children }: { tone: "ok" | "warn" | "bad"; children: ReactNode }) {
+export function Status({ tone, children }: { tone: Tone; children: ReactNode }) {
   return (
-    <span className={`status status-${tone}`}>
-      {ICONS[tone]}
+    <span className="status">
+      <Icon tone={tone} />
       {children}
     </span>
   );
 }
 
-export function Callout({ tone, title, children }: { tone: "ok" | "warn" | "bad"; title: ReactNode; children?: ReactNode }) {
+export function Pill({ tone, children }: { tone?: Tone; children: ReactNode }) {
+  return <span className={`pill${tone ? ` ${tone}` : ""}`}>{children}</span>;
+}
+
+export function Notice({ tone, title, children, action }: { tone: Tone; title: ReactNode; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className={`callout ${tone}`} role={tone === "bad" ? "alert" : "status"}>
-      <span className={`status-${tone}`} style={{ display: "contents" }}>
-        {ICONS[tone]}
-      </span>
-      <div>
+    <div className={`notice ${tone}`} role={tone === "bad" ? "alert" : "status"}>
+      <Icon tone={tone} />
+      <div style={{ flex: 1 }}>
         <strong>{title}</strong>
         {children ? <p>{children}</p> : null}
       </div>
+      {action}
     </div>
   );
 }
 
-export function Tile({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
-  return (
-    <div className="tile">
+export function Tile({ label, value, sub, href, current }: { label: string; value: ReactNode; sub?: ReactNode; href?: string; current?: boolean }) {
+  const body = (
+    <>
       <div className="tile-label">{label}</div>
       <div className="tile-value">{value}</div>
       {sub ? <div className="tile-sub">{sub}</div> : null}
-    </div>
+    </>
+  );
+  return href ? (
+    <Link className="tile" href={href} aria-current={current}>
+      {body}
+    </Link>
+  ) : (
+    <div className="tile">{body}</div>
   );
 }
 
-export function Card({ title, subtitle, actions, children }: { title: ReactNode; subtitle?: ReactNode; actions?: ReactNode; children: ReactNode }) {
+export function Card({ title, subtitle, actions, flush, children }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; flush?: boolean; children: ReactNode }) {
   return (
-    <section className="card">
-      <div className="card-head">
-        <div>
-          <h2>{title}</h2>
-          {subtitle ? <p>{subtitle}</p> : null}
+    <section className={`card${flush ? " card-flush" : ""}`}>
+      {title || actions ? (
+        <div className="card-head">
+          <div>
+            {title ? <h2>{title}</h2> : null}
+            {subtitle ? <p>{subtitle}</p> : null}
+          </div>
+          {actions}
         </div>
-        {actions}
-      </div>
+      ) : null}
       {children}
     </section>
   );
@@ -92,8 +91,8 @@ export function PageHead({ title, description, children }: { title: string; desc
   );
 }
 
-export function Skeleton({ height = 120, style }: { height?: number; style?: React.CSSProperties }) {
-  return <div className="skeleton" style={{ height, ...style }} aria-hidden />;
+export function Placeholder({ height = 120 }: { height?: number }) {
+  return <div className="placeholder" style={{ height }} aria-hidden />;
 }
 
 export function PageSkeleton() {
@@ -101,16 +100,27 @@ export function PageSkeleton() {
     <div aria-busy="true" aria-label="Loading">
       <div className="tiles">
         {[0, 1, 2, 3].map((i) => (
-          <Skeleton key={i} height={92} />
+          <Placeholder key={i} height={104} />
         ))}
       </div>
-      <Skeleton height={340} />
-      <div className="spacer" />
-      <div className="grid grid-2">
-        <Skeleton height={300} />
-        <Skeleton height={300} />
+      <div className="stack">
+        <Placeholder height={220} />
+        <Placeholder height={360} />
       </div>
     </div>
+  );
+}
+
+export function ProviderDot({ provider }: { provider: Provider }) {
+  return <span className="dot" style={{ background: `var(--${provider})` }} aria-hidden />;
+}
+
+export function ProviderName({ provider }: { provider: Provider }) {
+  return (
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 7, whiteSpace: "nowrap" }}>
+      <ProviderDot provider={provider} />
+      {PROVIDER_LABEL[provider]}
+    </span>
   );
 }
 
@@ -127,7 +137,7 @@ export function ProviderLegend({ providers = ["aws", "gcp", "azure"] as Provider
   );
 }
 
-export function Sparkline({ values, width = 110, height = 26 }: { values: number[]; width?: number; height?: number }) {
+export function Sparkline({ values, width = 120, height = 28 }: { values: number[]; width?: number; height?: number }) {
   if (!values.length) return null;
   const max = Math.max(...values, 1e-9);
   const step = width / Math.max(values.length - 1, 1);

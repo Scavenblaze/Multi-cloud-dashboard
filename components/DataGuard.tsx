@@ -7,10 +7,10 @@ import { LoadSampleButton } from "./ActionButtons";
 export function SetupNeeded() {
   return (
     <div className="card empty">
-      <h2>Connect a MongoDB database</h2>
+      <h2>Connect a database to get started</h2>
       <p>
-        Set <code>MONGODB_URI</code> in <code>.env.local</code> for local development, or in the Vercel project&apos;s
-        environment variables (the MongoDB Atlas integration in the Vercel Marketplace adds it for you). Then reload this page.
+        This dashboard stores billing data in MongoDB. Set <code>MONGODB_URI</code> in <code>.env.local</code> when running
+        locally, or add the MongoDB Atlas integration to the Vercel project, then reload.
       </p>
     </div>
   );
@@ -21,12 +21,12 @@ export function NoData() {
     <div className="card empty">
       <h2>No billing data yet</h2>
       <p>
-        Load a realistic 90-day sample across AWS, Google Cloud and Azure, or upload your own billing exports on the{" "}
-        <Link href="/import">Import</Link> page.
+        Try it with 90 days of realistic sample spend across AWS, Google Cloud and Azure, or upload your own billing
+        exports.
       </p>
       <div className="actions" style={{ justifyContent: "center" }}>
         <LoadSampleButton />
-        <Link className="btn" href="/import">Upload CSV exports</Link>
+        <Link className="btn" href="/import">Upload exports</Link>
       </div>
     </div>
   );

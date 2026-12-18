@@ -1,28 +1,59 @@
 import type { Metadata } from "next";
-import { Nav } from "@/components/Nav";
+import Link from "next/link";
+import { Suspense } from "react";
+import { Geist, Geist_Mono } from "next/font/google";
+import { connection } from "next/server";
+import { Nav, type NavCounts } from "@/components/Nav";
+import { isDbConfigured } from "@/lib/mongodb";
+import { getAttention } from "@/lib/attention";
+import { longDate } from "@/lib/format";
 import "./globals.css";
 
+const sans = Geist({ subsets: ["latin"], variable: "--font-sans" });
+const mono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" });
+
 export const metadata: Metadata = {
-  title: "Multi-cloud cost dashboard",
+  title: "Cloud Costs",
   description: "AWS, Google Cloud and Azure spend in one place: breakdowns, spike detection, budget alerts and savings.",
 };
 
+async function NavWithCounts() {
+  await connection();
+  let counts: NavCounts | null = null;
+  if (isDbConfigured()) {
+    try {
+      const a = await getAttention();
+      if (a) {
+        counts = {
+          spikes: a.spikes.length,
+          budgets: a.budgets.length,
+          recs: a.recs.length,
+          dataThrough: longDate(a.dataThrough),
+          emailOn: a.emailOn,
+        };
+      }
+    } catch {}
+  }
+  return <Nav counts={counts} />;
+}
+
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en">
+    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
       <body>
         <div className="shell">
           <aside className="sidebar">
-            <div className="brand">
+            <Link className="brand" href="/">
               <span className="brand-mark" aria-hidden>
                 <span style={{ height: 10, background: "var(--aws)" }} />
-                <span style={{ height: 16, background: "var(--gcp)" }} />
-                <span style={{ height: 12, background: "var(--azure)" }} />
+                <span style={{ height: 18, background: "var(--gcp)" }} />
+                <span style={{ height: 14, background: "var(--azure)" }} />
               </span>
               Cloud Costs
-            </div>
-            <Nav />
-            <div className="sidebar-foot">AWS · Google Cloud · Azure</div>
+            </Link>
+            <Suspense fallback={<Nav counts={null} />}>
+              <NavWithCounts />
+            </Suspense>
           </aside>
           <main className="main">{children}</main>
         </div>
