@@ -1,93 +1,118 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getRecommendations, REC_LABEL, RULES, type RecType } from "@/lib/recommendations";
+import { fixCommand } from "@/lib/fixes";
 import { usd } from "@/lib/format";
-import { Card, PageHead, PageSkeleton, ProviderBadge, Tile } from "@/components/ui";
+import { Card, PageHead, PageSkeleton, Pill, ProviderName, Tile } from "@/components/ui";
+import { CopyButton } from "@/components/CopyButton";
 import { dataGuard } from "@/components/DataGuard";
 
-export default function RecommendationsPage() {
+type SP = Promise<Record<string, string | string[] | undefined>>;
+const TYPES = Object.keys(REC_LABEL) as RecType[];
+
+const WHY: Record<RecType, string> = {
+  "idle-vm": `Running, but averaged under ${RULES.idleAvgCpu}% CPU and never passed ${RULES.idleMaxCpu}% in 14 days.`,
+  oversized: `Averaged under ${RULES.oversizedAvgCpu}% CPU and peaked under ${RULES.oversizedMaxCpu}%, so half the size would still have headroom.`,
+  "unattached-disk": "Still billed every day, but not attached to any machine.",
+};
+
+export default function RecommendationsPage({ searchParams }: { searchParams: SP }) {
   return (
     <Suspense fallback={<PageSkeleton />}>
-      <Recommendations />
+      <Recommendations searchParams={searchParams} />
     </Suspense>
   );
 }
 
-async function Recommendations() {
+async function Recommendations({ searchParams }: { searchParams: SP }) {
   const guard = await dataGuard();
   if (guard) return <><PageHead title="Recommendations" />{guard}</>;
+  const sp = await searchParams;
+  const filter = TYPES.includes(sp.type as RecType) ? (sp.type as RecType) : null;
   const { items, inventoryCount } = await getRecommendations();
   const total = items.reduce((a, r) => a + r.monthlySavings, 0);
-  const byType = (t: RecType) => items.filter((r) => r.type === t);
+  const of = (t: RecType) => items.filter((r) => r.type === t);
+  const shown = filter ? of(filter) : items;
 
   return (
     <>
       <PageHead
         title="Recommendations"
-        description="Cuts ranked by monthly savings, estimated from each resource's actual billed cost over the last 30 days."
+        description="Resources you're paying for but barely using, ranked by how much you'd save. Savings are based on what each one actually cost over the last 30 days."
       />
       {inventoryCount === 0 ? (
         <div className="card empty">
           <h2>Upload a resource inventory to get recommendations</h2>
           <p>
-            Billing exports don&apos;t include CPU usage or disk attachment, so rightsizing needs a utilization snapshot
-            (<code>provider, resource_id, resource_type, size, vcpus, state, attached_to, avg_cpu_pct_14d, max_cpu_pct_14d</code>).
-            The sample data includes one.
+            Billing exports don&apos;t say how busy a machine is or whether a disk is attached, so this page needs a short
+            utilization file too. The sample data includes one, and the Import page shows its columns.
           </p>
           <Link className="btn btn-primary" href="/import">Go to Import</Link>
         </div>
       ) : (
         <>
           <div className="tiles">
-            <Tile label="Potential savings" value={`${usd(total)}/mo`} sub={`${usd(total * 12)} a year`} />
-            {(Object.keys(REC_LABEL) as RecType[]).map((t) => (
-              <Tile key={t} label={`${REC_LABEL[t]}s`} value={byType(t).length} sub={`${usd(byType(t).reduce((a, r) => a + r.monthlySavings, 0))}/mo`} />
+            <Tile label="All recommendations" value={`${usd(total)}/mo`} sub={`${items.length} items · ${usd(total * 12)} a year`} href="/recommendations" current={!filter} />
+            {TYPES.map((t) => (
+              <Tile
+                key={t}
+                label={`${REC_LABEL[t]}s`}
+                value={`${usd(of(t).reduce((a, r) => a + r.monthlySavings, 0))}/mo`}
+                sub={`${of(t).length} found`}
+                href={`/recommendations?type=${t}`}
+                current={filter === t}
+              />
             ))}
           </div>
-          <Card
-            title="All recommendations"
-            subtitle={`Idle: avg CPU < ${RULES.idleAvgCpu}% and peak < ${RULES.idleMaxCpu}% over 14 days · Oversized: avg < ${RULES.oversizedAvgCpu}%, peak < ${RULES.oversizedMaxCpu}%, ≥ ${RULES.oversizedMinVcpus} vCPUs (one size down ≈ 50% saving) · Unattached disks: billed but not attached to any VM`}
-          >
+
+          <Card flush title={filter ? `${REC_LABEL[filter]}s` : "Everything we found"} subtitle={filter ? WHY[filter] : "Open “How to fix” for the exact command to run."}>
             <div className="table-wrap">
               <table>
                 <thead>
                   <tr>
-                    <th>Type</th>
                     <th>Resource</th>
-                    <th>Provider</th>
-                    <th>Team</th>
-                    <th>Evidence</th>
-                    <th>Action</th>
-                    <th className="num">Current cost</th>
-                    <th className="num">Saving</th>
+                    <th>Why</th>
+                    <th>What to do</th>
+                    <th className="num">Costs now</th>
+                    <th className="num">You save</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {items.map((r) => (
+                  {shown.map((r) => (
                     <tr key={r._id}>
-                      <td><span className="badge">{REC_LABEL[r.type]}</span></td>
-                      <td>
-                        <div>{r.name}</div>
-                        <div className="muted small">{r.size} · {r.region}</div>
+                      <td style={{ minWidth: 220 }}>
+                        <div className="strong">{r.name}</div>
+                        <div className="small muted" style={{ marginTop: 2 }}>
+                          <ProviderName provider={r.provider} /> · {r.size} · team {r.team}
+                        </div>
                       </td>
-                      <td><ProviderBadge provider={r.provider} /></td>
-                      <td className="muted">{r.team}</td>
-                      <td className="small">
-                        {r.type === "unattached-disk"
-                          ? "Not attached to any instance"
-                          : `CPU avg ${r.avgCpuPct}% · peak ${r.maxCpuPct}%${r.avgMemPct != null ? ` · mem ${r.avgMemPct}%` : ""} · ${r.vcpus} vCPU`}
+                      <td style={{ minWidth: 220 }}>
+                        <Pill tone={r.type === "unattached-disk" ? "warn" : r.type === "idle-vm" ? "bad" : "info"}>{REC_LABEL[r.type]}</Pill>
+                        <div className="small muted" style={{ marginTop: 6 }}>
+                          {r.type === "unattached-disk"
+                            ? "Not attached to any machine"
+                            : `CPU ${r.avgCpuPct}% average, ${r.maxCpuPct}% peak · ${r.vcpus} vCPU`}
+                        </div>
                       </td>
-                      <td>{r.action}</td>
+                      <td style={{ minWidth: 300 }}>
+                        <div>{r.action}</div>
+                        <details className="disclosure" style={{ marginTop: 6 }}>
+                          <summary>How to fix</summary>
+                          <div className="cmd-wrap">
+                            <pre className="cmd">{fixCommand(r)}</pre>
+                            <CopyButton text={fixCommand(r)} />
+                          </div>
+                          {r.type === "unattached-disk" ? <p className="hint">The snapshot keeps a cheap backup in case the disk is needed again.</p> : null}
+                          {r.type === "oversized" ? <p className="hint">The machine restarts during the resize. Do it in a maintenance window.</p> : null}
+                        </details>
+                      </td>
                       <td className="num muted">{usd(r.monthlyCost)}/mo</td>
-                      <td className="num"><strong>{usd(r.monthlySavings)}/mo</strong></td>
+                      <td className="num"><span className="strong" style={{ color: "var(--good-text)" }}>{usd(r.monthlySavings)}/mo</span></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            {items.some((r) => r.billedDays === 0) ? (
-              <p className="small muted">Resources with no matching billing rows show $0; check that the inventory&apos;s resource IDs match the billing export.</p>
-            ) : null}
           </Card>
         </>
       )}
