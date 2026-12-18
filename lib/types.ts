@@ -88,6 +88,12 @@ export interface AlertDoc {
   createdAt: Date;
 }
 
+export interface MetaDoc {
+  _id: string;
+  at: Date;
+  value: unknown;
+}
+
 export interface ImportDoc {
   _id: string;
   kind: Provider | "inventory";

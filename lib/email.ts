@@ -3,8 +3,15 @@ export interface EmailResult {
   error: string | null;
 }
 
+// Resend's shared sender works without a verified domain, but only delivers to the Resend account's own address.
+export const DEFAULT_FROM = "Cloud Costs <onboarding@resend.dev>";
+
 export function emailConfigured() {
-  return Boolean(process.env.RESEND_API_KEY && process.env.ALERT_EMAIL_FROM);
+  return Boolean(process.env.RESEND_API_KEY);
+}
+
+export function fromAddress() {
+  return process.env.ALERT_EMAIL_FROM || DEFAULT_FROM;
 }
 
 export function defaultRecipients(): string[] {
@@ -15,20 +22,41 @@ export function defaultRecipients(): string[] {
 }
 
 export async function sendEmail(msg: { to: string[]; subject: string; html: string; text: string }): Promise<EmailResult> {
-  if (!msg.to.length) return { status: "skipped", error: "No recipients configured (set ALERT_EMAIL_TO or budget emails)." };
   if (!emailConfigured()) {
-    console.info(`[alerts] email not configured; would send "${msg.subject}" to ${msg.to.join(", ")}`);
-    return { status: "skipped", error: "RESEND_API_KEY / ALERT_EMAIL_FROM not set." };
+    console.info(`[alerts] email not configured; would send "${msg.subject}" to ${msg.to.join(", ") || "nobody"}`);
+    return { status: "skipped", error: "Email is not set up (RESEND_API_KEY missing)." };
   }
+  if (!msg.to.length) return { status: "skipped", error: "No recipients. Set ALERT_EMAIL_TO or add emails to the budget." };
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: { Authorization: `Bearer ${process.env.RESEND_API_KEY}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ from: process.env.ALERT_EMAIL_FROM, to: msg.to, subject: msg.subject, html: msg.html, text: msg.text }),
+      body: JSON.stringify({ from: fromAddress(), to: msg.to, subject: msg.subject, html: msg.html, text: msg.text }),
     });
     if (!res.ok) return { status: "failed", error: `Resend ${res.status}: ${(await res.text()).slice(0, 300)}` };
     return { status: "sent", error: null };
   } catch (err) {
     return { status: "failed", error: err instanceof Error ? err.message : String(err) };
   }
+}
+
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
+
+export function renderEmail(opts: { heading: string; intro: string; items: { title: string; detail: string; tone: "bad" | "warn" | "ok" }[] }) {
+  const color = { bad: "#dc3c3d", warn: "#e09a00", ok: "#0aac23" };
+  const link = process.env.APP_URL ? `<p style="margin:20px 0 0"><a href="${esc(process.env.APP_URL)}" style="color:#1b64be">Open the dashboard</a></p>` : "";
+  const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:600px;color:#1a1a19">
+  <p style="margin:0 0 4px;font-size:12px;color:#8b8a85">Cloud Costs</p>
+  <h2 style="margin:0 0 6px;font-size:20px">${esc(opts.heading)}</h2>
+  <p style="margin:0 0 18px;color:#5f5e5a">${esc(opts.intro)}</p>
+  ${opts.items
+    .map(
+      (i) => `<div style="border:1px solid #e6e5e1;border-left:4px solid ${color[i.tone]};border-radius:8px;padding:12px 14px;margin:0 0 10px">
+    <div style="font-weight:600">${esc(i.title)}</div><div style="color:#5f5e5a;margin-top:4px;font-size:14px">${esc(i.detail)}</div></div>`,
+    )
+    .join("")}
+  ${link}
+</div>`;
+  const text = [opts.heading, opts.intro, "", ...opts.items.map((i) => `• ${i.title}\n  ${i.detail}`), process.env.APP_URL ?? ""].join("\n");
+  return { html, text };
 }

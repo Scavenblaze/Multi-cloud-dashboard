@@ -2,7 +2,7 @@ import { collections } from "./mongodb";
 import { addDays, ymd } from "./dates";
 import { detectSpikes, SPIKE_THRESHOLD, type Spike } from "./anomalies";
 import { evaluateBudgets } from "./budgets";
-import { defaultRecipients, sendEmail } from "./email";
+import { defaultRecipients, renderEmail, sendEmail } from "./email";
 import { longDate, pct, usd } from "./format";
 import { getBounds } from "./queries";
 import { PROVIDER_LABEL, prettyKey, type AlertDoc, type Provider } from "./types";
@@ -16,7 +16,6 @@ export function spikeName(s: Pick<Spike, "scope" | "key">) {
   return prettyKey(s.key);
 }
 
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 interface PendingAlert {
   _id: string;
@@ -33,7 +32,7 @@ export interface AlertRunResult {
   emails: { to: string[]; status: string; error: string | null; alerts: number }[];
 }
 
-// Alerts are deduped by _id in the `alerts` collection; only failed sends are retried.
+// Alerts are deduped by _id in the `alerts` collection. Anything not yet delivered is retried while it is still current.
 export async function runAlertChecks(): Promise<AlertRunResult> {
   const bounds = await getBounds();
   if (!bounds) return { checkedThrough: null, spikesFound: 0, newAlerts: 0, emails: [] };
@@ -77,7 +76,7 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
   }
 
   const existing = await alerts.find({ _id: { $in: pending.map((p) => p._id) } }).toArray();
-  const done = new Set(existing.filter((a) => a.status !== "failed").map((a) => a._id));
+  const done = new Set(existing.filter((a) => a.status === "sent").map((a) => a._id));
   const fresh = pending.filter((p) => !done.has(p._id));
 
   const groups = new Map<string, PendingAlert[]>();
@@ -92,18 +91,11 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
     const to = items[0].recipients;
     const subject =
       items.length === 1 ? `[Cloud cost alert] ${items[0].subject}` : `[Cloud cost alert] ${items.length} new alerts for ${longDate(anchor)}`;
-    const text = items.map((i) => `• ${i.subject}\n  ${i.detail}`).join("\n\n");
-    const html = `<div style="font-family:system-ui,sans-serif;max-width:640px">
-      <h2 style="margin:0 0 12px">Cloud cost alerts</h2>
-      <p style="color:#666;margin:0 0 16px">Billing data through ${esc(longDate(anchor))}.</p>
-      ${items
-        .map(
-          (i) => `<div style="border:1px solid #e7e7e7;border-left:4px solid ${i.kind === "spike" ? "#dc3c3d" : "#fbb315"};padding:12px 14px;margin:0 0 10px;border-radius:6px">
-          <div style="font-weight:600">${esc(i.subject)}</div><div style="color:#444;margin-top:4px">${esc(i.detail)}</div></div>`,
-        )
-        .join("")}
-      ${process.env.APP_URL ? `<p><a href="${esc(process.env.APP_URL)}">Open the dashboard</a></p>` : ""}
-    </div>`;
+    const { html, text } = renderEmail({
+      heading: items.length === 1 ? items[0].subject : `${items.length} new cost alerts`,
+      intro: `Based on billing data through ${longDate(anchor)}.`,
+      items: items.map((i) => ({ title: i.subject, detail: i.detail, tone: i.kind === "spike" ? "bad" : "warn" })),
+    });
     const result = await sendEmail({ to, subject, html, text });
     emails.push({ to, status: result.status, error: result.error, alerts: items.length });
     for (const i of items) docs.push({ ...i, status: result.status, error: result.error, createdAt: new Date() });
@@ -115,7 +107,16 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
       { ordered: false },
     );
   }
-  return { checkedThrough: ymd(anchor), spikesFound: spikes.length, newAlerts: fresh.length, emails };
+  const result = { checkedThrough: ymd(anchor), spikesFound: spikes.length, newAlerts: fresh.length, emails };
+  const { meta } = await collections();
+  await meta.replaceOne({ _id: "lastAlertRun" }, { at: new Date(), value: result }, { upsert: true });
+  return result;
+}
+
+export async function getLastAlertRun() {
+  const { meta } = await collections();
+  const doc = await meta.findOne({ _id: "lastAlertRun" });
+  return doc ? { at: doc.at, result: doc.value as AlertRunResult } : null;
 }
 
 export async function getAlertHistory(limit = 50) {

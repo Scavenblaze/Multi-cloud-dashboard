@@ -1,6 +1,6 @@
 import { MongoClient, type Db } from "mongodb";
 import { attachDatabasePool } from "@vercel/functions";
-import type { AlertDoc, BudgetDoc, CostRecord, ImportDoc, ResourceDoc } from "./types";
+import type { AlertDoc, BudgetDoc, CostRecord, ImportDoc, MetaDoc, ResourceDoc } from "./types";
 
 const globalForMongo = globalThis as unknown as {
   _mongoClient?: MongoClient;
@@ -60,5 +60,6 @@ export async function collections() {
     budgets: db.collection<BudgetDoc>("budgets"),
     alerts: db.collection<AlertDoc>("alerts"),
     imports: db.collection<ImportDoc>("imports"),
+    meta: db.collection<MetaDoc>("meta"),
   };
 }
