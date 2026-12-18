@@ -3,8 +3,8 @@ import Link from "next/link";
 import { DIMENSIONS, getBreakdown, parseFilters, type Dimension } from "@/lib/queries";
 import { longDate, pct, signedPct, usd } from "@/lib/format";
 import { PROVIDER_LABEL, prettyKey, type Provider } from "@/lib/types";
-import { PageHead, PageSkeleton, Sparkline } from "@/components/ui";
-import { FilterBar } from "@/components/FilterBar";
+import { Card, PageHead, PageSkeleton, Sparkline } from "@/components/ui";
+import { FilterBar, filterHref } from "@/components/FilterBar";
 import { dataGuard } from "@/components/DataGuard";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
@@ -19,33 +19,30 @@ export default function ExplorePage({ searchParams }: { searchParams: SP }) {
 
 async function Explore({ searchParams }: { searchParams: SP }) {
   const guard = await dataGuard();
-  if (guard) return <><PageHead title="Explore" />{guard}</>;
+  if (guard) return <><PageHead title="Explore costs" />{guard}</>;
   const sp = await searchParams;
   const f = parseFilters(sp);
   const dim: Dimension = typeof sp.by === "string" && sp.by in DIMENSIONS ? (sp.by as Dimension) : "service";
   const data = await getBreakdown(dim, f);
   if (!data) return null;
-  const q = (by: string) => {
-    const p = new URLSearchParams();
-    p.set("by", by);
-    if (f.days !== 30) p.set("days", String(f.days));
-    if (f.provider) p.set("provider", f.provider);
-    return `/explore?${p}`;
-  };
+  const label = (k: string) => (dim === "provider" ? PROVIDER_LABEL[k as Provider] ?? k : dim === "category" ? k[0].toUpperCase() + k.slice(1) : prettyKey(k));
 
   return (
     <>
-      <PageHead title="Explore" description={`Cost grouped by ${DIMENSIONS[dim].label.toLowerCase()} · ${longDate(data.from)} – ${longDate(data.to)}`}>
+      <PageHead title="Explore costs" description={`Break spending down any way you like. ${longDate(data.from)} to ${longDate(data.to)}.`}>
         <FilterBar base="/explore" filters={f} extra={{ by: dim }} />
       </PageHead>
-      <div className="seg" role="group" aria-label="Group by" style={{ marginBottom: 16 }}>
-        {(Object.keys(DIMENSIONS) as Dimension[]).map((d) => (
-          <Link key={d} href={q(d)} aria-current={d === dim}>
-            {DIMENSIONS[d].label}
-          </Link>
-        ))}
+      <div className="filter" style={{ marginBottom: 20 }}>
+        <span className="filter-label">Group by</span>
+        <div className="seg" role="group" aria-label="Group by">
+          {(Object.keys(DIMENSIONS) as Dimension[]).map((d) => (
+            <Link key={d} href={filterHref("/explore", f, { by: d })} aria-current={d === dim}>
+              {DIMENSIONS[d].label}
+            </Link>
+          ))}
+        </div>
       </div>
-      <section className="card">
+      <Card flush>
         <div className="table-wrap">
           <table>
             <thead>
@@ -53,36 +50,38 @@ async function Explore({ searchParams }: { searchParams: SP }) {
                 <th>{DIMENSIONS[dim].label}</th>
                 <th className="num">Cost</th>
                 <th className="num">Share</th>
-                <th className="num">Daily avg</th>
-                <th className="num" title="Last 7 days vs the 7 days before">Week over week</th>
-                <th>Daily trend</th>
+                <th className="num">Per day</th>
+                <th className="num" title="Last 7 days compared with the 7 days before">This week vs last</th>
+                <th>Trend</th>
               </tr>
             </thead>
             <tbody>
               {data.rows.map((r) => (
                 <tr key={r.key}>
-                  <td>{dim === "provider" ? PROVIDER_LABEL[r.key as Provider] ?? r.key : prettyKey(r.key)}</td>
-                  <td className="num">{usd(r.cost)}</td>
+                  <td>{label(r.key)}</td>
+                  <td className="num strong">{usd(r.cost)}</td>
                   <td className="num muted">{pct(r.share, 1)}</td>
-                  <td className="num">{usd(r.dailyAvg)}</td>
-                  <td className={`num ${r.wow == null ? "muted" : r.wow > 0.05 ? "delta-up" : r.wow < -0.05 ? "delta-down" : ""}`}>
+                  <td className="num muted">{usd(r.dailyAvg)}</td>
+                  <td className={`num ${r.wow == null ? "faint" : r.wow > 0.05 ? "up-bad" : r.wow < -0.05 ? "down-good" : "muted"}`}>
                     {r.wow == null ? "—" : signedPct(r.wow, 1)}
                   </td>
-                  <td><Sparkline values={r.spark} /></td>
+                  <td style={{ paddingTop: 6, paddingBottom: 4 }}><Sparkline values={r.spark} /></td>
                 </tr>
               ))}
+            </tbody>
+            <tfoot>
               <tr>
-                <td><strong>Total</strong></td>
-                <td className="num"><strong>{usd(data.total)}</strong></td>
+                <td>Total</td>
+                <td className="num">{usd(data.total)}</td>
                 <td className="num muted">100%</td>
-                <td className="num">{usd(data.total / f.days)}</td>
+                <td className="num muted">{usd(data.total / f.days)}</td>
                 <td />
                 <td />
               </tr>
-            </tbody>
+            </tfoot>
           </table>
         </div>
-      </section>
+      </Card>
     </>
   );
 }
