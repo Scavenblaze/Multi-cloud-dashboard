@@ -56,25 +56,25 @@ export function Uploader() {
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); }}
       >
-        <p style={{ margin: "0 0 10px" }}>Drop CSV exports here (AWS CUR, GCP billing export, Azure cost export, or resource inventory)</p>
+        <p style={{ marginBottom: 12 }}>Drag CSV files here, or</p>
         <input ref={input} type="file" accept=".csv,text/csv" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => input.current?.click()}>
           {busy ? "Importing…" : "Choose files"}
         </button>
-        <p className="small" style={{ margin: "10px 0 0" }}>The format is detected from the header row. Re-importing the same file updates rows instead of duplicating them.</p>
+        <p className="small" style={{ marginTop: 12 }}>Up to 4.4 MB per file. Re-uploading a file updates it instead of counting it twice.</p>
       </div>
       {results.length ? (
-        <table style={{ marginTop: 14 }}>
-          <thead><tr><th>File</th><th>Detected</th><th className="num">Rows</th><th className="num">New</th><th className="num">Updated</th><th>Notes</th></tr></thead>
+        <table className="plain-table" style={{ marginTop: 16 }}>
+          <thead><tr><th>File</th><th>Detected as</th><th className="num">Rows</th><th className="num">New</th><th className="num">Updated</th><th style={{ paddingLeft: 16 }}>Notes</th></tr></thead>
           <tbody>
             {results.map((r, i) => (
               <tr key={i}>
                 <td>{r.filename}</td>
-                <td>{r.ok ? <span className="badge">{r.kind}</span> : <span style={{ color: "var(--critical)" }}>Failed</span>}</td>
+                <td>{r.ok ? <span className="pill ok">{r.kind === "inventory" ? "Inventory" : r.kind?.toUpperCase()}</span> : <span className="pill bad">Failed</span>}</td>
                 <td className="num">{r.rows ?? "—"}</td>
                 <td className="num">{r.inserted ?? "—"}</td>
                 <td className="num">{r.updated ?? "—"}</td>
-                <td className="small muted">{r.error ?? r.warnings?.join(" ") ?? ""}</td>
+                <td className="small muted" style={{ paddingLeft: 16 }}>{r.error ?? r.warnings?.join(" ") ?? ""}</td>
               </tr>
             ))}
           </tbody>
