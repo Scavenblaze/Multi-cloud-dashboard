@@ -70,7 +70,7 @@ npm run seed      # load 90 days of sample data (or use the button in the app)
 npm run dev       # http://localhost:3000
 ```
 
-Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv ...` imports exports of any size directly. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets.
+Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv file.csv.gz ...` imports exports of any size directly, gzipped or not. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets. `npm test` runs the Vitest suite, which CI also runs on every push and pull request.
 
 ## How it works
 
@@ -90,17 +90,17 @@ Each export is parsed by a provider-specific adapter ([lib/parsers](lib/parsers)
 | AWS | Cost and Usage Report, legacy (`lineItem/…`) or CUR 2.0 (`line_item_…`) | EBS, NAT Gateway and data transfer are split out of `AmazonEC2`; tags come from `resourceTags/user:*` or `resource_tags` |
 | Google Cloud | BigQuery billing export saved as CSV (dotted or underscored names) | `credits` (JSON array or number) are netted into `cost`; labels as JSON `[{key,value}]`; Persistent Disk and egress are split out of Compute Engine |
 | Azure | Cost Management export (EA/MCA actual or amortized) | US dates, brace-less `"k": "v"` tag blobs, Managed Disks split out of Storage |
-| Inventory | `provider, resource_id, resource_type, size, vcpus, memory_gb, state, attached_to, avg_cpu_pct_14d, max_cpu_pct_14d, avg_mem_pct_14d, region, team` | Billing exports carry no CPU or attachment data, so recommendations need this snapshot (e.g. from CloudWatch, Cloud Monitoring or Azure Monitor) |
+| Inventory | `provider, resource_id, resource_type, size, vcpus, memory_gb, state, attached_to, avg_cpu_pct_14d, max_cpu_pct_14d, avg_mem_pct_14d, region, team` | Billing exports carry no CPU or attachment data, so recommendations need this snapshot (e.g. from CloudWatch, Cloud Monitoring or Azure Monitor). `state` can use each cloud's own words: AWS `available`/`in-use`, Azure `Unattached`/`VM running`/`deallocated`, GCP `RUNNING`. A disk with no recognised state counts as unattached when `attached_to` is empty |
 
 The format is detected from the header row. Each record's `_id` is a hash of its daily grain, so re-importing a file (such as AWS's re-delivered month-to-date CUR) replaces rows instead of double-counting them.
 
 ### Aggregations
 
 - **Breakdowns** ([lib/queries.ts](lib/queries.ts)): one `$facet` pipeline returns the total, previous period, provider, day × provider, service, team × provider and category groupings in a single round trip.
-- **Spikes** ([lib/anomalies.ts](lib/anomalies.ts)): `$group` by scope and day, then `$setWindowFields` with `window: { range: [-7, -1], unit: "day" }` averages the 7 calendar days *before* each day, so a spike doesn't inflate its own baseline. A day is flagged when `cost > 1.4 × avg7` and at least `$25` above it, with at least 5 days of history. This runs for the total, each provider, each team and each service in one `$facet`. Likely drivers are the services with the biggest increase over their own baseline that day.
+- **Spikes** ([lib/anomalies.ts](lib/anomalies.ts)): `$group` by scope and day, then `$setWindowFields` with `window: { range: [-7, -1], unit: "day" }` averages the 7 calendar days *before* each day, so a spike doesn't inflate its own baseline. By default a day is flagged when `cost > 1.4 × avg7` and at least ₹2,000 above it, with at least 5 days of history. Both thresholds can be changed in Settings. This runs for the total, each provider, each team and each service in one `$facet`. Likely drivers are the services with the biggest increase over their own baseline that day.
 - **Recommendations** ([lib/recommendations.ts](lib/recommendations.ts)): the inventory is joined to the last 30 days of billing with `$lookup`, the run rate is computed, and each resource is classified with `$switch`:
   - **Idle VM**: running, average CPU < 5% and peak < 15% over 14 days, so stop it (saves 100%)
-  - **Oversized**: average CPU < 20%, peak < 50%, at least 4 vCPUs, so drop one size, e.g. `m5.4xlarge → m5.2xlarge` (saves about 50%)
+  - **Oversized**: average CPU < 20%, peak < 50%, at least 4 vCPUs (all limits are defaults you can change in Settings), so drop one size, e.g. `m5.4xlarge → m5.2xlarge` (saves about 50%)
   - **Unattached disk**: snapshot, then delete (saves 100%, less the snapshot cost)
 - **Budgets** ([lib/budgets.ts](lib/budgets.ts)): month-to-date plus a forecast of `MTD + trailing 7-day average × days left`. Alerts fire at 80% and 100% of the limit, and once a month when the forecast exceeds it.
 
@@ -112,9 +112,9 @@ Date ranges are anchored to the **latest day in the data**, not today, because b
 
 ### Limits
 
-- Vercel caps request bodies at 4.5 MB, so the uploader sends one file per request and rejects larger files. For big CURs, split by day or month, or use `npm run import` locally against the same database.
+- Vercel caps request bodies at 4.5 MB, so the uploader sends one file per request and rejects larger files. Gzipped exports (`.csv.gz`, which is how AWS delivers CURs) are unpacked on the server, so a 4.4 MB upload can hold about 100 MB of CSV. For anything bigger, split by day or month, or use `npm run import` locally against the same database.
 - Costs are converted to Indian rupees on import, at `USD_INR_RATE` for USD exports. The original currency and rate are kept on each record. A file in a currency with no rate set is rejected.
 
 ## Sample data
 
-[lib/sample.ts](lib/sample.ts) generates 90 days (ending yesterday) of about $27k a month of spend across 5 teams, in each provider's real column format, so it runs through the same parsers as a real upload. It contains planted findings: a runaway BigQuery query (company-wide spike), an AWS egress spike, a Lambda retry storm, Azure Log Analytics debug logging left on (recent, so it triggers an email), 3 idle VMs, 3 oversized instances and 4 unattached disks.
+[lib/sample.ts](lib/sample.ts) generates 90 days (ending yesterday) of about ₹24 lakh a month of spend (US$27k at the default rate) across 5 teams, in each provider's real column format, so it runs through the same parsers as a real upload. It contains planted findings: a runaway BigQuery query (company-wide spike), an AWS egress spike, a Lambda retry storm, Azure Log Analytics debug logging left on (recent, so it triggers an email), 3 idle VMs, 3 oversized instances and 4 unattached disks.
