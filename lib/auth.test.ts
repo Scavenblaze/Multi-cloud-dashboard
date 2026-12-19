@@ -1,0 +1,209 @@
+import { beforeEach, describe, expect, it } from "vitest";
+import { cookieJar } from "@/test/next-mocks.test";
+import { setupTestDb } from "@/test/db.test";
+import { collections } from "./mongodb";
+import { decodeSession, SESSION_COOKIE } from "./session";
+import {
+  AuthError,
+  changeOwnPassword,
+  checkPassword,
+  countUsers,
+  createFirstAdmin,
+  createUser,
+  deleteUser,
+  endSession,
+  getCurrentUser,
+  hashPassword,
+  listUsers,
+  normalizeEmail,
+  requireAdmin,
+  requireUser,
+  setPassword,
+  setRole,
+  signIn,
+} from "./auth";
+
+setupTestDb({ resetEach: true });
+beforeEach(() => cookieJar.clear());
+
+const PASSWORD = "correct-horse-1";
+const addUser = (email: string, role: "admin" | "user" = "user", password = PASSWORD) =>
+  createUser({ email, name: email.split("@")[0], role, password });
+
+describe("password and email helpers", () => {
+  it("hashes with a fresh salt each time", async () => {
+    const [a, b] = await Promise.all([hashPassword("same-password"), hashPassword("same-password")]);
+    expect(a).toMatch(/^scrypt\$/);
+    expect(a).not.toBe(b);
+  });
+  it("normalises valid emails and rejects others", () => {
+    expect(normalizeEmail("  Ana@Example.COM ")).toBe("ana@example.com");
+    for (const bad of ["", "ana", "ana@", "a b@c.d", null, undefined, 42]) expect(normalizeEmail(bad)).toBeNull();
+  });
+  it("enforces password length", () => {
+    expect(checkPassword("short")).toMatch(/10 characters/);
+    expect(checkPassword("x".repeat(201))).toMatch(/too long/);
+    expect(checkPassword("x".repeat(10))).toBeNull();
+  });
+});
+
+describe("signIn", () => {
+  it("signs in with the right password and sets a session cookie", async () => {
+    await addUser("ana@example.com");
+    expect(await signIn("ANA@example.com", PASSWORD)).toBeNull();
+    const s = decodeSession(cookieJar.get(SESSION_COOKIE));
+    expect(s?.sub).toBe("ana@example.com");
+    expect(await getCurrentUser()).toEqual({ email: "ana@example.com", name: "ana", role: "user" });
+    const { users } = await collections();
+    expect((await users.findOne({ _id: "ana@example.com" }))?.lastLoginAt).toBeInstanceOf(Date);
+  });
+  it("gives the same answer for an unknown email and a wrong password", async () => {
+    await addUser("ana@example.com");
+    expect(await signIn("nobody@example.com", PASSWORD)).toBe("Wrong email or password.");
+    expect(await signIn("ana@example.com", "wrong-password")).toBe("Wrong email or password.");
+    expect(await signIn("not-an-email", PASSWORD)).toBe("Wrong email or password.");
+    expect(cookieJar.has(SESSION_COOKIE)).toBe(false);
+  });
+  it("locks the account after 8 failures, even for the right password", async () => {
+    await addUser("ana@example.com");
+    for (let i = 0; i < 7; i++) expect(await signIn("ana@example.com", "wrong-password")).toBe("Wrong email or password.");
+    expect(await signIn("ana@example.com", "wrong-password")).toBe("Wrong email or password.");
+    expect(await signIn("ana@example.com", PASSWORD)).toMatch(/Too many failed attempts/);
+  });
+  it("resets the failure count after a successful sign-in", async () => {
+    await addUser("ana@example.com");
+    for (let i = 0; i < 5; i++) await signIn("ana@example.com", "wrong-password");
+    expect(await signIn("ana@example.com", PASSWORD)).toBeNull();
+    for (let i = 0; i < 7; i++) await signIn("ana@example.com", "wrong-password");
+    expect(await signIn("ana@example.com", PASSWORD)).toBeNull();
+  });
+  it("can't be raced past the lockout with parallel guesses", async () => {
+    await addUser("ana@example.com");
+    const results = await Promise.all(Array.from({ length: 30 }, () => signIn("ana@example.com", "wrong-password")));
+    expect(results.filter((r) => r === "Wrong email or password.").length).toBeLessThanOrEqual(8);
+    expect(await signIn("ana@example.com", PASSWORD)).toMatch(/Too many failed attempts/);
+  });
+  it("unlocks once the lock has expired", async () => {
+    await addUser("ana@example.com");
+    const { users } = await collections();
+    await users.updateOne({ _id: "ana@example.com" }, { $set: { lockedUntil: new Date(Date.now() - 1000), failedLogins: 0 } });
+    expect(await signIn("ana@example.com", PASSWORD)).toBeNull();
+  });
+});
+
+describe("sessions", () => {
+  it("has no user without a cookie, or with a forged one", async () => {
+    expect(await getCurrentUser()).toBeNull();
+    cookieJar.set(SESSION_COOKIE, "forged.token");
+    expect(await getCurrentUser()).toBeNull();
+  });
+  it("ends every session when the password changes", async () => {
+    await addUser("ana@example.com");
+    await signIn("ana@example.com", PASSWORD);
+    const old = cookieJar.get(SESSION_COOKIE)!;
+    await setPassword("ana@example.com", "another-password-1");
+    cookieJar.set(SESSION_COOKIE, old);
+    expect(await getCurrentUser()).toBeNull();
+  });
+  it("ends the session when the account is removed, and a re-added account doesn't revive it", async () => {
+    await addUser("bob@example.com");
+    await signIn("bob@example.com", PASSWORD);
+    const old = cookieJar.get(SESSION_COOKIE)!;
+    await deleteUser("bob@example.com");
+    expect(await getCurrentUser()).toBeNull();
+    await addUser("bob@example.com");
+    cookieJar.set(SESSION_COOKIE, old);
+    expect(await getCurrentUser()).toBeNull();
+  });
+  it("signs out", async () => {
+    await addUser("ana@example.com");
+    await signIn("ana@example.com", PASSWORD);
+    await endSession();
+    expect(await getCurrentUser()).toBeNull();
+  });
+  it("reads the role fresh, so a demotion applies at once", async () => {
+    await addUser("root@example.com", "admin");
+    await addUser("ana@example.com", "admin");
+    await signIn("ana@example.com", PASSWORD);
+    expect((await requireAdmin()).email).toBe("ana@example.com");
+    await setRole("ana@example.com", "user");
+    await expect(requireAdmin()).rejects.toThrow("Only admins can do that.");
+    expect((await requireUser()).role).toBe("user");
+  });
+  it("requires a session for requireUser and requireAdmin", async () => {
+    await expect(requireUser()).rejects.toBeInstanceOf(AuthError);
+    await expect(requireAdmin()).rejects.toThrow(/Sign in as an admin/);
+  });
+});
+
+describe("accounts", () => {
+  it("creates users and refuses duplicates", async () => {
+    await addUser("ana@example.com");
+    await expect(addUser("ana@example.com")).rejects.toThrow(/already an account/);
+    expect(await countUsers()).toBe(1);
+  });
+  it("lists users without password hashes", async () => {
+    await addUser("ana@example.com", "admin");
+    await addUser("bob@example.com");
+    const list = await listUsers();
+    expect(list.map((u) => u._id)).toEqual(["ana@example.com", "bob@example.com"]);
+    expect(list.every((u) => !("passwordHash" in u))).toBe(true);
+  });
+  it("starts sessions at a random version", async () => {
+    const versions = new Set<number>();
+    for (const e of ["a@x.io", "b@x.io", "c@x.io"]) versions.add((await addUser(e)).sessionVersion);
+    expect(versions.size).toBe(3);
+  });
+  it("keeps at least one admin", async () => {
+    await addUser("root@example.com", "admin");
+    await expect(setRole("root@example.com", "user")).rejects.toThrow(/at least one admin/);
+    await expect(deleteUser("root@example.com")).rejects.toThrow(/last admin/);
+    await addUser("two@example.com", "admin");
+    await setRole("root@example.com", "user");
+    await expect(deleteUser("two@example.com")).rejects.toThrow(/last admin/);
+    const { users } = await collections();
+    expect(await users.countDocuments({ role: "admin" })).toBe(1);
+  });
+  it("ignores removing an account that doesn't exist", async () => {
+    await expect(deleteUser("ghost@example.com")).resolves.toBeUndefined();
+  });
+  it("refuses to set a password for an unknown account", async () => {
+    await expect(setPassword("ghost@example.com", "whatever-pass-1")).rejects.toThrow(/No such account/);
+  });
+});
+
+describe("createFirstAdmin", () => {
+  it("creates the first admin and signs them in", async () => {
+    await createFirstAdmin({ email: "root@example.com", name: "Root", password: PASSWORD });
+    expect((await getCurrentUser())?.role).toBe("admin");
+  });
+  it("refuses once any account exists", async () => {
+    await addUser("ana@example.com");
+    await expect(createFirstAdmin({ email: "root@example.com", name: "Root", password: PASSWORD })).rejects.toThrow(/already exists/);
+  });
+  it("creates only one admin when setup runs concurrently", async () => {
+    const results = await Promise.allSettled(
+      Array.from({ length: 6 }, (_, i) => createFirstAdmin({ email: `root${i}@example.com`, name: "Root", password: PASSWORD })),
+    );
+    expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    expect(await countUsers()).toBe(1);
+  });
+});
+
+describe("changeOwnPassword", () => {
+  it("changes the password and keeps this session", async () => {
+    await addUser("ana@example.com");
+    await signIn("ana@example.com", PASSWORD);
+    await changeOwnPassword("ana@example.com", PASSWORD, "brand-new-pass-1");
+    expect((await getCurrentUser())?.email).toBe("ana@example.com");
+    cookieJar.clear();
+    expect(await signIn("ana@example.com", "brand-new-pass-1")).toBeNull();
+  });
+  it("rejects a wrong current password and locks after repeated guesses", async () => {
+    await addUser("ana@example.com");
+    for (let i = 0; i < 8; i++) {
+      await expect(changeOwnPassword("ana@example.com", "wrong-current", "brand-new-pass-1")).rejects.toThrow(/current password is wrong/);
+    }
+    await expect(changeOwnPassword("ana@example.com", PASSWORD, "brand-new-pass-1")).rejects.toThrow(/Too many failed attempts/);
+  });
+});
