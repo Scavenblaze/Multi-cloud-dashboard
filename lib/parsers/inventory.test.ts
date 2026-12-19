@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInventory } from "./inventory";
+import { normalizeState, parseInventory } from "./inventory";
 
 const csv = (rows: string[][]) =>
   rows
@@ -51,5 +51,29 @@ describe("parseInventory", () => {
     expect(disk?._id).toBe("gcp:projects/x/disks/d1");
     expect(disk?.name).toBe("d1");
     expect(disk?.vcpus).toBeNull();
+  });
+});
+
+describe("normalizeState", () => {
+  it("treats free disks as unattached whatever the cloud calls them", () => {
+    expect(normalizeState("disk", "available", null)).toBe("unattached");
+    expect(normalizeState("disk", "Unattached", null)).toBe("unattached");
+    expect(normalizeState("disk", "detached", "i-1")).toBe("unattached");
+  });
+  it("treats in-use disks as attached", () => {
+    expect(normalizeState("disk", "in-use", "i-1")).toBe("attached");
+    expect(normalizeState("disk", "Reserved", null)).toBe("attached");
+  });
+  it("falls back to attached_to when a disk's state is missing or unknown", () => {
+    expect(normalizeState("disk", "", null)).toBe("unattached");
+    expect(normalizeState("disk", "READY", null)).toBe("unattached");
+    expect(normalizeState("disk", "READY", "projects/p/instances/vm1")).toBe("attached");
+  });
+  it("maps VM power states onto running and stopped", () => {
+    expect(normalizeState("vm", "VM running", null)).toBe("running");
+    expect(normalizeState("vm", "RUNNING", null)).toBe("running");
+    expect(normalizeState("vm", "PowerState/deallocated", null)).toBe("stopped");
+    expect(normalizeState("vm", "stopped", null)).toBe("stopped");
+    expect(normalizeState("vm", "pending", null)).toBe("pending");
   });
 });
