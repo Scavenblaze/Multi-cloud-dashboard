@@ -29,6 +29,9 @@ function summary(e: BudgetEvaluation) {
   return { tone: "ok" as const, label: "On track", text: `Forecast ${money(e.forecast)}, leaving ${money(e.budget.monthlyLimit - e.forecast)} spare.` };
 }
 
+const people = (list: string[], showAddresses: boolean) =>
+  showAddresses ? list.join(", ") : `${list.length} ${list.length === 1 ? "person" : "people"}`;
+
 function BudgetCard({ e, recipients, canEdit }: { e: BudgetEvaluation; recipients: string[]; canEdit: boolean }) {
   const s = summary(e);
   const fill = s.tone === "bad" ? "var(--critical)" : s.tone === "warn" ? "var(--warning)" : "var(--good)";
@@ -65,7 +68,7 @@ function BudgetCard({ e, recipients, canEdit }: { e: BudgetEvaluation; recipient
       </div>
       <p className="small muted" style={{ marginTop: 10 }}>{s.text}</p>
       <div className="small faint" style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
-        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{to.length ? `Alerts to ${to.join(", ")}` : "No alert recipients"}</span>
+        <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{to.length ? `Alerts to ${people(to, canEdit)}` : "No alert recipients"}</span>
         {canEdit ? (
           <form action={deleteBudgetAction}>
             <input type="hidden" name="id" value={e.budget._id} />
@@ -168,7 +171,7 @@ async function Budgets() {
                         ) : (
                           <Status tone="warn">Not sent</Status>
                         )}
-                        <div className="small faint" style={{ marginTop: 2 }}>{a.status === "sent" ? a.recipients.join(", ") : a.error}</div>
+                        <div className="small faint" style={{ marginTop: 2 }}>{a.status === "sent" ? people(a.recipients, isAdmin) : isAdmin ? a.error : null}</div>
                       </td>
                     </tr>
                   ))}

@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
@@ -65,7 +66,7 @@ async function Settings() {
   const email = emailConfigured();
   const form = (fields: (keyof AppSettings)[]) => ({
     fields,
-    version: JSON.stringify(fields.map((k) => s[k])),
+    version: createHash("sha256").update(JSON.stringify(fields.map((k) => s[k]))).digest("base64url").slice(0, 16),
     customized: fields.some((k) => k in saved),
     readOnly,
   });
@@ -128,7 +129,11 @@ async function Settings() {
           <Switch name="alertsEnabled" checked={s.alertsEnabled} label="Send alert emails" description="Turn off to pause emails. Alerts are still detected and listed on Budgets & alerts." />
           <div className="settings-grid">
             <Field label="Send alerts to" hint="Comma-separated. Budgets with their own emails use those instead.">
-              <input name="recipients" defaultValue={s.recipients.join(", ")} placeholder="you@company.com, finance@company.com" />
+              <input
+                name="recipients"
+                defaultValue={isAdmin ? s.recipients.join(", ") : s.recipients.length ? `${s.recipients.length} address${s.recipients.length === 1 ? "" : "es"} (only admins can see them)` : ""}
+                placeholder="you@company.com, finance@company.com"
+              />
             </Field>
             <Field label="Sender name" hint={<>Emails come from <span className="mono">{s.senderName} &lt;{senderAddress()}&gt;</span></>}>
               <input name="senderName" defaultValue={s.senderName} maxLength={60} required />
