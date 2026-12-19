@@ -4,7 +4,7 @@ import { getMonthToDate, getOverview, parseFilters } from "@/lib/queries";
 import { getAttention } from "@/lib/attention";
 import { spikeName } from "@/lib/alerts";
 import { REC_LABEL } from "@/lib/recommendations";
-import { longDate, pct, shortDate, signedPct, usd } from "@/lib/format";
+import { longDate, pct, shortDate, signedPct, money } from "@/lib/format";
 import { PROVIDERS, PROVIDER_LABEL } from "@/lib/types";
 import { Card, Icon, PageHead, PageSkeleton, ProviderLegend, ProviderName, Tile, type Tone } from "@/components/ui";
 import { FilterBar } from "@/components/FilterBar";
@@ -44,7 +44,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
     items.push({
       tone: "bad",
       title: `${spikeName(s)} spent ${pct(s.pctAbove)} more than usual on ${shortDate(s.day)}`,
-      detail: `${usd(s.cost)} against a typical ${usd(s.avg7)} a day`,
+      detail: `${money(s.cost)} against a typical ${money(s.avg7)} a day`,
       href: `/anomalies?scope=${s.scope}${s.scope === "total" ? "" : `&key=${encodeURIComponent(s.key)}`}`,
       action: "Investigate",
     });
@@ -54,7 +54,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
     items.push({
       tone: over ? "bad" : "warn",
       title: over ? `${b.budget.name} is over budget` : `${b.budget.name} is on track to go over budget`,
-      detail: `${usd(b.mtd)} of ${usd(b.budget.monthlyLimit)} spent this month · forecast ${usd(b.forecast)}`,
+      detail: `${money(b.mtd)} of ${money(b.budget.monthlyLimit)} spent this month · forecast ${money(b.forecast)}`,
       href: "/budgets",
       action: "View budget",
     });
@@ -63,8 +63,8 @@ async function Overview({ searchParams }: { searchParams: SP }) {
     const top = att.recs[0];
     items.push({
       tone: "info",
-      title: `${att.recs.length} ways to save ${usd(att.savings)} a month`,
-      detail: `Biggest: ${top.name}, ${REC_LABEL[top.type].toLowerCase().replace("vm", "VM")} (${usd(top.monthlySavings)}/mo)`,
+      title: `${att.recs.length} ways to save ${money(att.savings)} a month`,
+      detail: `Biggest: ${top.name}, ${REC_LABEL[top.type].toLowerCase().replace("vm", "VM")} (${money(top.monthlySavings)}/mo)`,
       href: "/recommendations",
       action: "See savings",
     });
@@ -73,7 +73,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
     items.push({
       tone: "warn",
       title: `${pct(att.untaggedShare, 1)} of spend has no team tag`,
-      detail: `${usd(att.untagged)} in the last 30 days can't be assigned to a team`,
+      detail: `${money(att.untagged)} in the last 30 days can't be assigned to a team`,
       href: "/explore?by=team",
       action: "Find it",
     });
@@ -94,7 +94,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
       <div className="tiles">
         <Tile
           label={`Spent in the last ${f.days} days`}
-          value={usd(o.total)}
+          value={money(o.total)}
           sub={
             change == null ? (
               "Not enough history to compare"
@@ -105,9 +105,9 @@ async function Overview({ searchParams }: { searchParams: SP }) {
             )
           }
         />
-        <Tile label="Spent this month" value={usd(mtd.mtd)} sub={`${mtd.elapsed} of ${mtd.daysInMonth} days so far`} />
-        <Tile label="Month-end forecast" value={usd(mtd.forecast)} sub="Based on the last 7 days' run rate" />
-        <Tile label="Potential savings" value={`${usd(att.savings)}/mo`} sub={`${att.recs.length} recommendations`} href="/recommendations" />
+        <Tile label="Spent this month" value={money(mtd.mtd)} sub={`${mtd.elapsed} of ${mtd.daysInMonth} days so far`} />
+        <Tile label="Month-end forecast" value={money(mtd.forecast)} sub="Based on the last 7 days' run rate" />
+        <Tile label="Potential savings" value={`${money(att.savings)}/mo`} sub={`${att.recs.length} recommendations`} href="/recommendations" />
       </div>
 
       <div className="stack">
@@ -149,8 +149,8 @@ async function Overview({ searchParams }: { searchParams: SP }) {
                   {[...o.daily].reverse().map((d) => (
                     <tr key={d.day}>
                       <td>{longDate(d.day)}</td>
-                      {providers.map((p) => <td key={p} className="num">{usd(d[p], { cents: true })}</td>)}
-                      <td className="num strong">{usd(d.total, { cents: true })}</td>
+                      {providers.map((p) => <td key={p} className="num">{money(d[p], { paise: true })}</td>)}
+                      <td className="num strong">{money(d.total, { paise: true })}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -189,9 +189,9 @@ async function Overview({ searchParams }: { searchParams: SP }) {
                 {o.byProvider.filter((p) => !f.provider || p.provider === f.provider).map((p) => (
                   <tr key={p.provider}>
                     <td><ProviderName provider={p.provider} /></td>
-                    <td className="num">{usd(p.cost)}</td>
+                    <td className="num">{money(p.cost)}</td>
                     <td className="num muted">{pct(o.total ? p.cost / o.total : 0, 1)}</td>
-                    <td className="num muted">{usd(p.cost / f.days)}</td>
+                    <td className="num muted">{money(p.cost / f.days)}</td>
                   </tr>
                 ))}
               </tbody>
@@ -206,7 +206,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
                 {o.byCategory.map((c) => (
                   <tr key={c.category}>
                     <td style={{ textTransform: "capitalize" }}>{c.category}</td>
-                    <td className="num">{usd(c.cost)}</td>
+                    <td className="num">{money(c.cost)}</td>
                     <td className="num muted">{pct(o.total ? c.cost / o.total : 0, 1)}</td>
                   </tr>
                 ))}

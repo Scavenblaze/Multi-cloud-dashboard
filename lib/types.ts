@@ -42,6 +42,8 @@ export interface CostRecord {
   listCost: number;
   cost: number; // net of credits
   currency: string;
+  sourceCurrency?: string;
+  fxRate?: number;
   importId: string;
   importedAt: Date;
 }

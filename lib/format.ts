@@ -1,11 +1,13 @@
-const usd0 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
-const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const usdCompact = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 1 });
+const LOCALE = "en-IN";
+const base = { style: "currency", currency: "INR" } as const;
+const inr0 = new Intl.NumberFormat(LOCALE, { ...base, maximumFractionDigits: 0 });
+const inr2 = new Intl.NumberFormat(LOCALE, { ...base, minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const inrCompact = new Intl.NumberFormat(LOCALE, { ...base, notation: "compact", maximumFractionDigits: 1 });
 
-export function usd(n: number, opts: { cents?: boolean; compact?: boolean } = {}) {
-  if (opts.compact) return Math.abs(n) < 1000 ? usd0.format(n) : usdCompact.format(n);
-  if (opts.cents || Math.abs(n) < 100) return usd2.format(n);
-  return usd0.format(n);
+export function money(n: number, opts: { paise?: boolean; compact?: boolean } = {}) {
+  if (opts.compact) return Math.abs(n) < 1000 ? inr0.format(n) : inrCompact.format(n);
+  if (opts.paise || Math.abs(n) < 100) return inr2.format(n);
+  return inr0.format(n);
 }
 
 export function pct(n: number, digits = 0) {
@@ -18,10 +20,10 @@ export function signedPct(n: number, digits = 0) {
 
 export function shortDate(d: Date | string) {
   const date = typeof d === "string" ? new Date(d) : d;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  return date.toLocaleDateString(LOCALE, { month: "short", day: "numeric", timeZone: "UTC" });
 }
 
 export function longDate(d: Date | string) {
   const date = typeof d === "string" ? new Date(d) : d;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+  return date.toLocaleDateString(LOCALE, { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 }

@@ -2,7 +2,7 @@
 
 import { Bar, BarChart, LabelList, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PROVIDER_LABEL, type Provider } from "@/lib/types";
-import { usd } from "@/lib/format";
+import { money } from "@/lib/format";
 
 export interface ProviderBarRow {
   label: string;
@@ -30,13 +30,13 @@ function BarTooltip({ active, payload }: TipProps) {
             <span className="tt-key" style={{ borderColor: `var(--${p})` }} />
             {PROVIDER_LABEL[p]}
           </span>
-          <span className="v">{usd(row[p])}</span>
+          <span className="v">{money(row[p])}</span>
         </div>
       ))}
       {parts.length > 1 ? (
         <div className="tt-row tt-total">
           <span className="k">Total</span>
-          <span className="v">{usd(row.total)}</span>
+          <span className="v">{money(row.total)}</span>
         </div>
       ) : null}
     </div>
@@ -59,7 +59,7 @@ export function ProviderBars({ data, labelWidth = 130 }: { data: ProviderBarRow[
             <Bar key={p} dataKey={p} stackId="a" fill={`var(--${p})`} stroke="var(--surface)" strokeWidth={1} isAnimationActive={false} />
           ))}
           <Bar dataKey="pad" stackId="a" fill="transparent" isAnimationActive={false}>
-            <LabelList dataKey="total" position="insideLeft" formatter={(v) => usd(Number(v), { compact: true })} style={{ fill: "var(--text)", fontSize: 12, fontWeight: 600 }} />
+            <LabelList dataKey="total" position="insideLeft" formatter={(v) => money(Number(v), { compact: true })} style={{ fill: "var(--text)", fontSize: 12, fontWeight: 600 }} />
           </Bar>
         </BarChart>
       </ResponsiveContainer>

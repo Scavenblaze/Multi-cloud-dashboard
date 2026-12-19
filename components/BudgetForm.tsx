@@ -36,8 +36,8 @@ export function BudgetForm({ teams }: { teams: string[] }) {
           </select>
         </label>
         <label className="field">
-          Monthly limit ($)
-          <input name="monthlyLimit" type="number" min="1" step="1" required placeholder="5000" />
+          Monthly limit (₹)
+          <input name="monthlyLimit" type="number" min="1" step="1" required placeholder="500000" />
         </label>
         <label className="field">
           Alert emails

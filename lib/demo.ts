@@ -35,7 +35,7 @@ async function seedSampleBudgets() {
     .toArray();
   const runRate = (pred: (r: (typeof rows)[number]) => boolean) =>
     (rows.filter(pred).reduce((a, r) => a + r.cost, 0) / 30) * daysInMonth(bounds.max);
-  const round = (n: number) => Math.max(500, Math.round(n / 500) * 500);
+  const round = (n: number) => Math.max(10000, Math.round(n / 10000) * 10000);
   const emails = defaultRecipients();
   const specs = [
     { _id: "sample-total", name: "Company cloud spend", scopeType: "total" as const, scopeValue: null, monthlyLimit: round(runRate(() => true) * 1.15) },

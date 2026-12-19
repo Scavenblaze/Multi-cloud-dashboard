@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { getRecommendations, REC_LABEL, RULES, type RecType } from "@/lib/recommendations";
 import { fixCommand } from "@/lib/fixes";
-import { usd } from "@/lib/format";
+import { money } from "@/lib/format";
 import { Card, PageHead, PageSkeleton, Pill, ProviderName, Tile } from "@/components/ui";
 import { CopyButton } from "@/components/CopyButton";
 import { dataGuard } from "@/components/DataGuard";
@@ -52,12 +52,12 @@ async function Recommendations({ searchParams }: { searchParams: SP }) {
       ) : (
         <>
           <div className="tiles">
-            <Tile label="All recommendations" value={`${usd(total)}/mo`} sub={`${items.length} items · ${usd(total * 12)} a year`} href="/recommendations" current={!filter} />
+            <Tile label="All recommendations" value={`${money(total)}/mo`} sub={`${items.length} items · ${money(total * 12)} a year`} href="/recommendations" current={!filter} />
             {TYPES.map((t) => (
               <Tile
                 key={t}
                 label={`${REC_LABEL[t]}s`}
-                value={`${usd(of(t).reduce((a, r) => a + r.monthlySavings, 0))}/mo`}
+                value={`${money(of(t).reduce((a, r) => a + r.monthlySavings, 0))}/mo`}
                 sub={`${of(t).length} found`}
                 href={`/recommendations?type=${t}`}
                 current={filter === t}
@@ -106,8 +106,8 @@ async function Recommendations({ searchParams }: { searchParams: SP }) {
                           {r.type === "oversized" ? <p className="hint">The machine restarts during the resize. Do it in a maintenance window.</p> : null}
                         </details>
                       </td>
-                      <td className="num muted">{usd(r.monthlyCost)}/mo</td>
-                      <td className="num"><span className="strong" style={{ color: "var(--good-text)" }}>{usd(r.monthlySavings)}/mo</span></td>
+                      <td className="num muted">{money(r.monthlyCost)}/mo</td>
+                      <td className="num"><span className="strong" style={{ color: "var(--good-text)" }}>{money(r.monthlySavings)}/mo</span></td>
                     </tr>
                   ))}
                 </tbody>

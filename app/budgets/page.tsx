@@ -4,7 +4,7 @@ import { evaluateBudgets, type BudgetEvaluation } from "@/lib/budgets";
 import { getAlertHistory } from "@/lib/alerts";
 import { emailConfigured, defaultRecipients } from "@/lib/email";
 import { collections } from "@/lib/mongodb";
-import { longDate, pct, usd } from "@/lib/format";
+import { longDate, pct, money } from "@/lib/format";
 import { Card, Icon, Notice, PageHead, PageSkeleton, Pill, Status } from "@/components/ui";
 import { dataGuard } from "@/components/DataGuard";
 import { RunAlertsButton, SubmitButton } from "@/components/ActionButtons";
@@ -20,11 +20,11 @@ export default function BudgetsPage() {
 }
 
 function summary(e: BudgetEvaluation) {
-  if (e.status === "over") return { tone: "bad" as const, label: "Over budget", text: `${usd(e.mtd - e.budget.monthlyLimit)} over the limit already.` };
+  if (e.status === "over") return { tone: "bad" as const, label: "Over budget", text: `${money(e.mtd - e.budget.monthlyLimit)} over the limit already.` };
   if (e.forecast >= e.budget.monthlyLimit)
-    return { tone: "warn" as const, label: "Likely to go over", text: `At this pace the month ends around ${usd(e.forecast)}, ${usd(e.forecast - e.budget.monthlyLimit)} over.` };
-  if (e.crossed.length) return { tone: "warn" as const, label: `Past ${pct(Math.max(...e.crossed))}`, text: `Forecast ${usd(e.forecast)}, still under the limit.` };
-  return { tone: "ok" as const, label: "On track", text: `Forecast ${usd(e.forecast)}, leaving ${usd(e.budget.monthlyLimit - e.forecast)} spare.` };
+    return { tone: "warn" as const, label: "Likely to go over", text: `At this pace the month ends around ${money(e.forecast)}, ${money(e.forecast - e.budget.monthlyLimit)} over.` };
+  if (e.crossed.length) return { tone: "warn" as const, label: `Past ${pct(Math.max(...e.crossed))}`, text: `Forecast ${money(e.forecast)}, still under the limit.` };
+  return { tone: "ok" as const, label: "On track", text: `Forecast ${money(e.forecast)}, leaving ${money(e.budget.monthlyLimit - e.forecast)} spare.` };
 }
 
 function BudgetCard({ e, recipients }: { e: BudgetEvaluation; recipients: string[] }) {
@@ -43,7 +43,7 @@ function BudgetCard({ e, recipients }: { e: BudgetEvaluation; recipients: string
         <Status tone={s.tone}>{s.label}</Status>
       </div>
       <div style={{ fontSize: 24, fontWeight: 650, letterSpacing: "-0.02em" }}>
-        {usd(e.mtd)} <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}>of {usd(e.budget.monthlyLimit)}</span>
+        {money(e.mtd)} <span className="muted" style={{ fontSize: 14, fontWeight: 500 }}>of {money(e.budget.monthlyLimit)}</span>
       </div>
       <div
         className="meter"

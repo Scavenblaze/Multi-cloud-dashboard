@@ -1,7 +1,7 @@
 "use client";
 
 import { CartesianGrid, ComposedChart, Line, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from "recharts";
-import { usd, shortDate, longDate, signedPct } from "@/lib/format";
+import { money, shortDate, longDate, signedPct } from "@/lib/format";
 import type { SeriesPoint } from "@/lib/anomalies";
 
 type Row = SeriesPoint & { spikeCost: number | null };
@@ -20,15 +20,15 @@ function SpikeTooltip({ active, payload, label }: TipProps) {
       <div className="tt-title">{longDate(String(label))}</div>
       <div className="tt-row">
         <span className="k"><span className="tt-key" style={{ borderColor: "var(--accent)" }} />Daily cost</span>
-        <span className="v">{usd(p.cost)}</span>
+        <span className="v">{money(p.cost)}</span>
       </div>
       <div className="tt-row">
         <span className="k"><span className="tt-key" style={{ borderColor: "var(--text-2)", borderTopStyle: "dashed" }} />7-day average</span>
-        <span className="v">{p.avg7 == null ? "—" : usd(p.avg7)}</span>
+        <span className="v">{p.avg7 == null ? "—" : money(p.avg7)}</span>
       </div>
       <div className="tt-row">
         <span className="k"><span className="tt-key" style={{ borderColor: "var(--critical)", borderTopStyle: "dotted" }} />Spike threshold</span>
-        <span className="v">{p.threshold == null ? "—" : usd(p.threshold)}</span>
+        <span className="v">{p.threshold == null ? "—" : money(p.threshold)}</span>
       </div>
       {p.avg7 ? (
         <div className="tt-row tt-total">
@@ -59,7 +59,7 @@ export function SpikeChart({ data }: { data: SeriesPoint[] }) {
         <ComposedChart data={rows} margin={{ top: 12, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} />
           <XAxis dataKey="day" tickFormatter={shortDate} minTickGap={28} tickLine={false} />
-          <YAxis tickFormatter={(v) => usd(v, { compact: true })} width={56} axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={(v) => money(v, { compact: true })} width={56} axisLine={false} tickLine={false} />
           <Tooltip content={<SpikeTooltip />} cursor={{ strokeWidth: 1 }} isAnimationActive={false} />
           <Line type="monotone" dataKey="threshold" stroke="var(--critical)" strokeWidth={1.5} strokeDasharray="2 4" dot={false} activeDot={false} connectNulls={false} isAnimationActive={false} />
           <Line type="monotone" dataKey="avg7" stroke="var(--text-2)" strokeWidth={1.5} strokeDasharray="6 4" dot={false} activeDot={false} isAnimationActive={false} />

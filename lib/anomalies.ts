@@ -4,7 +4,7 @@ import { addDays, ymd } from "./dates";
 import { getBounds } from "./queries";
 
 export const SPIKE_THRESHOLD = Number(process.env.SPIKE_THRESHOLD ?? 0.4);
-export const SPIKE_MIN_DELTA = Number(process.env.SPIKE_MIN_DELTA ?? 25);
+export const SPIKE_MIN_DELTA = Number(process.env.SPIKE_MIN_DELTA ?? 2000);
 const MIN_WINDOW_DAYS = 5;
 
 export type SpikeScope = "total" | "provider" | "team" | "service";

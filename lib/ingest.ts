@@ -8,6 +8,7 @@ import { parseAzure } from "./parsers/azure";
 import { parseInventory } from "./parsers/inventory";
 import { detectKind, type ExportKind } from "./parsers/detect";
 import type { CostRecord, ImportDoc, ResourceDoc } from "./types";
+import { CURRENCY, inrRate } from "./currency";
 
 const PARSERS: Record<"aws" | "gcp" | "azure", (t: string) => ParseResult> = {
   aws: parseAws,
@@ -54,10 +55,28 @@ export async function importCsv(text: string, filename: string, forcedKind?: Exp
   const parsed = PARSERS[kind](text);
   const daily = rollupDaily(parsed.records);
   const warnings = [...parsed.warnings];
-  const currencies = new Set(daily.map((r) => r.currency));
-  if ([...currencies].some((cur) => cur !== "USD")) {
-    warnings.push(`Non-USD currency found (${[...currencies].join(", ")}). Costs are stored as-is without FX conversion.`);
+  const converted = new Map<string, number>();
+  const missing = new Set<string>();
+  for (const r of daily) {
+    const rate = inrRate(r.currency);
+    if (rate == null) {
+      missing.add(r.currency);
+      continue;
+    }
+    if (r.currency !== CURRENCY) {
+      converted.set(r.currency, rate);
+      r.sourceCurrency = r.currency;
+      r.fxRate = rate;
+      r.cost = Math.round(r.cost * rate * 1e4) / 1e4;
+      r.listCost = Math.round(r.listCost * rate * 1e4) / 1e4;
+      r.currency = CURRENCY;
+    }
   }
+  if (missing.size) {
+    const codes = [...missing];
+    throw new ImportError(`${filename}: no exchange rate for ${codes.join(", ")}. Set ${codes.map((c) => `${c}_INR_RATE`).join(", ")} to import it.`);
+  }
+  for (const [cur, rate] of converted) warnings.push(`Converted ${cur} to rupees at ₹${rate} per ${cur}.`);
   if (parsed.records.length && daily.length < parsed.records.length) {
     warnings.push(`${parsed.records.length} line items rolled up to ${daily.length} daily records.`);
   }

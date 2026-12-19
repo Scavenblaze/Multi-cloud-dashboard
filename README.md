@@ -41,7 +41,8 @@ To set it up by hand instead: import the repo in Vercel, add the environment var
 | `ALERT_EMAIL_FROM` | no | Defaults to Resend's shared `onboarding@resend.dev`, which only delivers to your own Resend account address. Use an address on a domain verified in Resend to email anyone |
 | `APP_URL` | no | Link back to the dashboard in alert emails |
 | `DASHBOARD_PASSWORD`, `DASHBOARD_USER` | no | HTTP Basic auth for the whole app (user defaults to `admin`) |
-| `SPIKE_THRESHOLD` / `SPIKE_MIN_DELTA` | no | Default `0.4` (40%) and `$25` minimum increase |
+| `SPIKE_THRESHOLD` / `SPIKE_MIN_DELTA` | no | Default `0.4` (40%) and `₹2000` minimum increase |
+| `USD_INR_RATE` | no | Rupees per US dollar used when importing USD exports. Default `88`. Any other currency needs `<CODE>_INR_RATE`, e.g. `EUR_INR_RATE` |
 | `ALERT_LOOKBACK_DAYS` | no | Only alert on spikes in the latest N days of data (default 3) |
 | `TEAM_TAG_KEYS` | no | Tag/label keys read as the team (default `team,owner-team,owner_team,cost-center,costcenter`) |
 
@@ -69,7 +70,7 @@ Each export is parsed by a provider-specific adapter ([lib/parsers](lib/parsers)
 { _id, provider: "aws" | "gcp" | "azure", date /* UTC day */, accountId, accountName,
   service /* "EC2", "BigQuery", "Managed Disks" */, serviceRaw, category /* compute, storage, … */,
   sku, resourceId /* lowercased */, region, team /* from tags, or "untagged" */, env, tags,
-  usageAmount, usageUnit, listCost, cost /* net of credits */, currency, importId, importedAt }
+  usageAmount, usageUnit, listCost, cost /* net of credits, in INR */, currency, sourceCurrency, fxRate, importId, importedAt }
 ```
 
 | Provider | Export | Notes |
@@ -100,7 +101,7 @@ Date ranges are anchored to the **latest day in the data**, not today, because b
 ### Limits
 
 - Vercel caps request bodies at 4.5 MB, so the uploader sends one file per request and rejects larger files. For big CURs, split by day or month, or use `npm run import` locally against the same database.
-- Costs are stored in the export's currency with no FX conversion; non-USD imports produce a warning.
+- Costs are converted to Indian rupees on import, at `USD_INR_RATE` for USD exports. The original currency and rate are kept on each record. A file in a currency with no rate set is rejected.
 
 ## Sample data
 

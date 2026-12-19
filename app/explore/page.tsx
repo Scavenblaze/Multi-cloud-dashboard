@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { DIMENSIONS, getBreakdown, parseFilters, type Dimension } from "@/lib/queries";
-import { longDate, pct, signedPct, usd } from "@/lib/format";
+import { longDate, pct, signedPct, money } from "@/lib/format";
 import { PROVIDER_LABEL, prettyKey, type Provider } from "@/lib/types";
 import { Card, PageHead, PageSkeleton, Sparkline } from "@/components/ui";
 import { FilterBar, filterHref } from "@/components/FilterBar";
@@ -59,9 +59,9 @@ async function Explore({ searchParams }: { searchParams: SP }) {
               {data.rows.map((r) => (
                 <tr key={r.key}>
                   <td>{label(r.key)}</td>
-                  <td className="num strong">{usd(r.cost)}</td>
+                  <td className="num strong">{money(r.cost)}</td>
                   <td className="num muted">{pct(r.share, 1)}</td>
-                  <td className="num muted">{usd(r.dailyAvg)}</td>
+                  <td className="num muted">{money(r.dailyAvg)}</td>
                   <td className={`num ${r.wow == null ? "faint" : r.wow > 0.05 ? "up-bad" : r.wow < -0.05 ? "down-good" : "muted"}`}>
                     {r.wow == null ? "—" : signedPct(r.wow, 1)}
                   </td>
@@ -72,9 +72,9 @@ async function Explore({ searchParams }: { searchParams: SP }) {
             <tfoot>
               <tr>
                 <td>Total</td>
-                <td className="num">{usd(data.total)}</td>
+                <td className="num">{money(data.total)}</td>
                 <td className="num muted">100%</td>
-                <td className="num muted">{usd(data.total / f.days)}</td>
+                <td className="num muted">{money(data.total / f.days)}</td>
                 <td />
                 <td />
               </tr>

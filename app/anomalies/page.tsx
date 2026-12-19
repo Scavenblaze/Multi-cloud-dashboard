@@ -4,7 +4,7 @@ import { detectSpikes, getScopeKeys, getScopeSeries, getSpikeDrivers, SCOPE_LABE
 import { spikeName } from "@/lib/alerts";
 import { getBounds, parseFilters } from "@/lib/queries";
 import { addDays, ymd } from "@/lib/dates";
-import { longDate, pct, usd } from "@/lib/format";
+import { longDate, pct, money } from "@/lib/format";
 import { PROVIDER_LABEL, prettyKey, type Provider } from "@/lib/types";
 import { Card, Icon, PageHead, PageSkeleton, Status } from "@/components/ui";
 import { FilterBar } from "@/components/FilterBar";
@@ -56,7 +56,7 @@ async function Anomalies({ searchParams }: { searchParams: SP }) {
     <>
       <PageHead
         title="Spikes"
-        description={`A day counts as a spike when it costs more than ${pct(SPIKE_THRESHOLD)} above the average of the 7 days before it, and at least $${SPIKE_MIN_DELTA} more.`}
+        description={`A day counts as a spike when it costs more than ${pct(SPIKE_THRESHOLD)} above the average of the 7 days before it, and at least ${money(SPIKE_MIN_DELTA)} more.`}
       >
         <FilterBar base="/anomalies" filters={{ ...f, provider: null }} extra={{ scope, key: scope === "total" ? undefined : key }} showProvider={false} defaultDays={90} />
       </PageHead>
@@ -116,10 +116,10 @@ async function Anomalies({ searchParams }: { searchParams: SP }) {
                           <Link href={link(s.scope, s.key)} style={{ color: "inherit" }}><Status tone="bad">{spikeName(s)}</Status></Link>
                           <div className="small faint" style={{ marginLeft: 21 }}>{SCOPE_LABEL[s.scope]}</div>
                         </td>
-                        <td className="num">{usd(s.cost)}</td>
-                        <td className="num muted">{usd(s.avg7)}</td>
-                        <td className="num"><span className="up-bad">+{pct(s.pctAbove)}</span><div className="small faint">+{usd(s.delta)}</div></td>
-                        <td className="small muted">{s.scope === "service" || !cause ? "—" : `${prettyKey(cause.key)} (+${usd(cause.delta)})`}</td>
+                        <td className="num">{money(s.cost)}</td>
+                        <td className="num muted">{money(s.avg7)}</td>
+                        <td className="num"><span className="up-bad">+{pct(s.pctAbove)}</span><div className="small faint">+{money(s.delta)}</div></td>
+                        <td className="small muted">{s.scope === "service" || !cause ? "—" : `${prettyKey(cause.key)} (+${money(cause.delta)})`}</td>
                       </tr>
                     );
                   })}

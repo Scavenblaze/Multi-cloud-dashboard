@@ -3,7 +3,7 @@ import { addDays, ymd } from "./dates";
 import { detectSpikes, SPIKE_THRESHOLD, type Spike } from "./anomalies";
 import { evaluateBudgets } from "./budgets";
 import { defaultRecipients, renderEmail, sendEmail } from "./email";
-import { longDate, pct, usd } from "./format";
+import { longDate, pct, money } from "./format";
 import { getBounds } from "./queries";
 import { PROVIDER_LABEL, prettyKey, type AlertDoc, type Provider } from "./types";
 
@@ -47,7 +47,7 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
       _id: `spike:${s.scope}:${s.key}:${ymd(s.day)}`,
       kind: "spike",
       subject: `${spikeName(s)} spiked ${pct(s.pctAbove)} on ${longDate(s.day)}`,
-      detail: `${usd(s.cost)} vs ${usd(s.avg7)} 7-day average (+${usd(s.delta)}). Threshold: ${pct(SPIKE_THRESHOLD)} above average.`,
+      detail: `${money(s.cost)} vs ${money(s.avg7)} 7-day average (+${money(s.delta)}). Threshold: ${pct(SPIKE_THRESHOLD)} above average.`,
       recipients: fallback,
     });
   }
@@ -59,8 +59,8 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
       pending.push({
         _id: `budget:${e.budget._id}:${e.month}:${t}`,
         kind: "budget",
-        subject: `Budget "${e.budget.name}" reached ${pct(t)} (${usd(e.mtd)} of ${usd(e.budget.monthlyLimit)})`,
-        detail: `${e.scopeLabel}: ${usd(e.mtd)} spent month-to-date, ${pct(e.pctUsed)} of the ${usd(e.budget.monthlyLimit)} monthly budget.`,
+        subject: `Budget "${e.budget.name}" reached ${pct(t)} (${money(e.mtd)} of ${money(e.budget.monthlyLimit)})`,
+        detail: `${e.scopeLabel}: ${money(e.mtd)} spent month-to-date, ${pct(e.pctUsed)} of the ${money(e.budget.monthlyLimit)} monthly budget.`,
         recipients: to,
       });
     }
@@ -68,8 +68,8 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
       pending.push({
         _id: `forecast:${e.budget._id}:${e.month}`,
         kind: "forecast",
-        subject: `Budget "${e.budget.name}" is forecast to overrun: ${usd(e.forecast)} vs ${usd(e.budget.monthlyLimit)}`,
-        detail: `${e.scopeLabel}: ${usd(e.mtd)} spent so far; at the last 7 days' run rate the month ends at ${usd(e.forecast)} (${pct(e.pctForecast)} of budget).`,
+        subject: `Budget "${e.budget.name}" is forecast to overrun: ${money(e.forecast)} vs ${money(e.budget.monthlyLimit)}`,
+        detail: `${e.scopeLabel}: ${money(e.mtd)} spent so far; at the last 7 days' run rate the month ends at ${money(e.forecast)} (${pct(e.pctForecast)} of budget).`,
         recipients: to,
       });
     }

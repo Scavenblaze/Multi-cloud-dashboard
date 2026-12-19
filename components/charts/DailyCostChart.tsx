@@ -2,7 +2,7 @@
 
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PROVIDER_LABEL, type Provider } from "@/lib/types";
-import { usd, shortDate, longDate } from "@/lib/format";
+import { money, shortDate, longDate } from "@/lib/format";
 import type { DayPoint } from "@/lib/queries";
 
 interface TipProps {
@@ -24,12 +24,12 @@ function DailyTooltip({ active, payload, label }: TipProps) {
             <span className="tt-key" style={{ borderColor: `var(--${String(r.dataKey)})` }} />
             {PROVIDER_LABEL[r.dataKey as Provider]}
           </span>
-          <span className="v">{usd(Number(r.value))}</span>
+          <span className="v">{money(Number(r.value))}</span>
         </div>
       ))}
       <div className="tt-row tt-total">
         <span className="k">Total</span>
-        <span className="v">{usd(point.total)}</span>
+        <span className="v">{money(point.total)}</span>
       </div>
     </div>
   );
@@ -42,7 +42,7 @@ export function DailyCostChart({ data, providers }: { data: DayPoint[]; provider
         <AreaChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
           <CartesianGrid vertical={false} strokeWidth={1} />
           <XAxis dataKey="day" tickFormatter={shortDate} minTickGap={28} tickLine={false} />
-          <YAxis tickFormatter={(v) => usd(v, { compact: true })} width={56} axisLine={false} tickLine={false} />
+          <YAxis tickFormatter={(v) => money(v, { compact: true })} width={56} axisLine={false} tickLine={false} />
           <Tooltip content={<DailyTooltip />} cursor={{ strokeWidth: 1 }} isAnimationActive={false} />
           {providers.map((p) => (
             <Area

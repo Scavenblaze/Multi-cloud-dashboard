@@ -7,7 +7,7 @@ import { defaultRecipients, emailConfigured, fromAddress, DEFAULT_FROM } from "@
 import { getBounds } from "@/lib/queries";
 import { SPIKE_MIN_DELTA, SPIKE_THRESHOLD } from "@/lib/anomalies";
 import { RULES } from "@/lib/recommendations";
-import { longDate, pct } from "@/lib/format";
+import { longDate, money, pct } from "@/lib/format";
 import { Card, PageHead, PageSkeleton, Status } from "@/components/ui";
 import { RunAlertsButton, TestEmailForm } from "@/components/ActionButtons";
 
@@ -91,7 +91,7 @@ async function Settings() {
         <Card title="Detection rules" subtitle="Change these with environment variables in Vercel">
           <dl className="kv">
             <dt>Spike</dt>
-            <dd>More than {pct(SPIKE_THRESHOLD)} above the previous 7-day average and at least ${SPIKE_MIN_DELTA} more <span className="faint">(SPIKE_THRESHOLD, SPIKE_MIN_DELTA)</span></dd>
+            <dd>More than {pct(SPIKE_THRESHOLD)} above the previous 7-day average and at least {money(SPIKE_MIN_DELTA)} more <span className="faint">(SPIKE_THRESHOLD, SPIKE_MIN_DELTA)</span></dd>
             <dt>Idle VM</dt>
             <dd>Average CPU under {RULES.idleAvgCpu}% and peak under {RULES.idleMaxCpu}% over 14 days</dd>
             <dt>Oversized VM</dt>
