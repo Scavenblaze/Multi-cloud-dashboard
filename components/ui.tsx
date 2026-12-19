@@ -45,10 +45,64 @@ export function Notice({ tone, title, children, action }: { tone: Tone; title: R
   );
 }
 
-export function Tile({ label, value, sub, href, current }: { label: string; value: ReactNode; sub?: ReactNode; href?: string; current?: boolean }) {
+export type Accent = "violet" | "blue" | "amber" | "green" | "rose";
+
+const GLYPHS = {
+  wallet: "M2.5 4.5h10a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-10zM2.5 4.5V3.8a1 1 0 0 1 1.2-1l7.3 1.7M10.5 9h1",
+  calendar: "M2.5 3.5h11v10h-11zM2.5 6.5h11M5.5 2v3M10.5 2v3",
+  trend: "M2 12l4-4 3 2.5L14 5M10.5 5H14v3.5",
+  coins: "M8 2.5c3 0 5 1 5 2.2S11 7 8 7 3 6 3 4.7 5 2.5 8 2.5zM3 4.7V8c0 1.2 2 2.2 5 2.2s5-1 5-2.2V4.7M3 8v3.3c0 1.2 2 2.2 5 2.2s5-1 5-2.2V8",
+  power: "M8 2v5.5M4.6 4.2a5 5 0 1 0 6.8 0",
+  disk: "M3 3.5h10v9H3zM3 9.5h10M10.5 11h.5",
+  gauge: "M2.5 11a5.5 5.5 0 1 1 11 0M8 11l2.5-3",
+} as const;
+
+export type GlyphName = keyof typeof GLYPHS;
+
+export function Glyph({ name }: { name: GlyphName }) {
+  return (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d={GLYPHS[name]} />
+    </svg>
+  );
+}
+
+export function Delta({ change, digits = 1 }: { change: number; digits?: number }) {
+  const up = change > 0;
+  return (
+    <span className={`delta ${up ? "up" : "down"}`}>
+      {up ? "↑" : "↓"} {Math.abs(change * 100).toFixed(digits)}%
+    </span>
+  );
+}
+
+export function Tile({
+  label,
+  value,
+  sub,
+  href,
+  current,
+  icon,
+  accent = "violet",
+}: {
+  label: string;
+  value: ReactNode;
+  sub?: ReactNode;
+  href?: string;
+  current?: boolean;
+  icon?: GlyphName;
+  accent?: Accent;
+}) {
   const body = (
     <>
-      <div className="tile-label">{label}</div>
+      <div className="tile-top">
+        <div className="tile-label">{label}</div>
+        {icon ? (
+          <span className={`chip chip-${accent}`}>
+            <Glyph name={icon} />
+          </span>
+        ) : null}
+      </div>
       <div className="tile-value">{value}</div>
       {sub ? <div className="tile-sub">{sub}</div> : null}
     </>
@@ -144,7 +198,7 @@ export function Sparkline({ values, width = 120, height = 28 }: { values: number
   const pts = values.map((v, i) => `${(i * step).toFixed(1)},${(height - 2 - (v / max) * (height - 4)).toFixed(1)}`).join(" ");
   return (
     <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label="Daily trend">
-      <polyline points={pts} fill="none" stroke="var(--accent)" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+      <polyline points={pts} fill="none" stroke="var(--accent)" strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" />
     </svg>
   );
 }

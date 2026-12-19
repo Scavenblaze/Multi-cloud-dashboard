@@ -4,9 +4,9 @@ import { getMonthToDate, getOverview, parseFilters } from "@/lib/queries";
 import { getAttention } from "@/lib/attention";
 import { spikeName } from "@/lib/alerts";
 import { REC_LABEL } from "@/lib/recommendations";
-import { longDate, pct, shortDate, signedPct, money } from "@/lib/format";
+import { longDate, pct, shortDate, money } from "@/lib/format";
 import { PROVIDERS, PROVIDER_LABEL } from "@/lib/types";
-import { Card, Icon, PageHead, PageSkeleton, ProviderLegend, ProviderName, Tile, type Tone } from "@/components/ui";
+import { Card, Delta, Icon, PageHead, PageSkeleton, ProviderLegend, ProviderName, Tile, type Tone } from "@/components/ui";
 import { FilterBar } from "@/components/FilterBar";
 import { dataGuard } from "@/components/DataGuard";
 import { DailyCostChart } from "@/components/charts/DailyCostChart";
@@ -86,7 +86,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
     <>
       <PageHead
         title="Overview"
-        description={`${f.provider ? PROVIDER_LABEL[f.provider] : "All clouds"}, ${longDate(o.from)} to ${longDate(o.to)}. Billing data usually lags a day.`}
+        description={`What ${f.provider ? PROVIDER_LABEL[f.provider] : "AWS, Google Cloud and Azure"} cost you from ${longDate(o.from)} to ${longDate(o.to)}. Billing data usually lags a day.`}
       >
         <FilterBar base="/" filters={f} />
       </PageHead>
@@ -94,20 +94,22 @@ async function Overview({ searchParams }: { searchParams: SP }) {
       <div className="tiles">
         <Tile
           label={`Spent in the last ${f.days} days`}
+          icon="wallet"
+          accent="violet"
           value={money(o.total)}
           sub={
             change == null ? (
               "Not enough history to compare"
             ) : (
               <>
-                <span className={change > 0 ? "up-bad" : "down-good"}>{signedPct(change, 1)}</span> vs the {f.days} days before
+                <Delta change={change} /> vs the {f.days} days before
               </>
             )
           }
         />
-        <Tile label="Spent this month" value={money(mtd.mtd)} sub={`${mtd.elapsed} of ${mtd.daysInMonth} days so far`} />
-        <Tile label="Month-end forecast" value={money(mtd.forecast)} sub="Based on the last 7 days' run rate" />
-        <Tile label="Potential savings" value={`${money(att.savings)}/mo`} sub={`${att.recs.length} recommendations`} href="/recommendations" />
+        <Tile label="Spent this month" icon="calendar" accent="blue" value={money(mtd.mtd)} sub={`${mtd.elapsed} of ${mtd.daysInMonth} days so far`} />
+        <Tile label="Month-end forecast" icon="trend" accent="amber" value={money(mtd.forecast)} sub="Based on the last 7 days' run rate" />
+        <Tile label="Potential savings" icon="coins" accent="green" value={`${money(att.savings)}/mo`} sub={`${att.recs.length} recommendations →`} href="/recommendations" />
       </div>
 
       <div className="stack">
@@ -116,17 +118,17 @@ async function Overview({ searchParams }: { searchParams: SP }) {
             <ul className="attention">
               {items.map((i) => (
                 <li key={i.title}>
-                  <Icon tone={i.tone} />
+                  <span className={`badge badge-${i.tone}`}><Icon tone={i.tone} /></span>
                   <div>
                     <div className="title">{i.title}</div>
                     <div className="detail">{i.detail}</div>
                   </div>
-                  <Link className="go" href={i.href}>{i.action} →</Link>
+                  <Link className="btn btn-sm go" href={i.href}>{i.action}</Link>
                 </li>
               ))}
             </ul>
           ) : (
-            <div className="all-clear"><Icon tone="ok" />Nothing needs attention. No spikes, and every budget is on track.</div>
+            <div className="all-clear"><span className="badge badge-ok"><Icon tone="ok" /></span>Nothing needs attention. No spikes, and every budget is on track.</div>
           )}
         </Card>
 

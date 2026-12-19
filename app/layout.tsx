@@ -4,6 +4,8 @@ import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { connection } from "next/server";
 import { Nav, type NavCounts } from "@/components/Nav";
+import { ThemeToggle } from "@/components/ThemeToggle";
+import { THEME_SCRIPT } from "@/lib/theme";
 import { isDbConfigured } from "@/lib/mongodb";
 import { getAttention } from "@/lib/attention";
 import { longDate } from "@/lib/format";
@@ -39,7 +41,10 @@ async function NavWithCounts() {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={`${sans.variable} ${mono.variable}`}>
+    <html lang="en" className={`${sans.variable} ${mono.variable}`} data-theme="light" suppressHydrationWarning>
+      <head>
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <div className="shell">
           <aside className="sidebar">
@@ -49,11 +54,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <span style={{ height: 18, background: "var(--gcp)" }} />
                 <span style={{ height: 14, background: "var(--azure)" }} />
               </span>
-              Cloud Costs
+              <span className="brand-text">
+                Cloud Costs
+                <span className="brand-sub">AWS · Google Cloud · Azure</span>
+              </span>
             </Link>
             <Suspense fallback={<Nav counts={null} />}>
               <NavWithCounts />
             </Suspense>
+            <ThemeToggle />
           </aside>
           <main className="main">{children}</main>
         </div>

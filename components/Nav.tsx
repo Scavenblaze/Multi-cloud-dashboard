@@ -94,9 +94,7 @@ export function Nav({ counts }: { counts: NavCounts | null }) {
               Email alerts {counts.emailOn ? "on" : "off"}
             </Link>
           </>
-        ) : (
-          <span className="faint">AWS · Google Cloud · Azure</span>
-        )}
+        ) : null}
       </div>
     </>
   );

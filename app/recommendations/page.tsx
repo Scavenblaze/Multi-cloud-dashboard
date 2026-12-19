@@ -3,12 +3,13 @@ import Link from "next/link";
 import { getRecommendations, REC_LABEL, RULES, type RecType } from "@/lib/recommendations";
 import { fixCommand } from "@/lib/fixes";
 import { money } from "@/lib/format";
-import { Card, PageHead, PageSkeleton, Pill, ProviderName, Tile } from "@/components/ui";
+import { Card, PageHead, PageSkeleton, Pill, ProviderName, Tile, type GlyphName } from "@/components/ui";
 import { CopyButton } from "@/components/CopyButton";
 import { dataGuard } from "@/components/DataGuard";
 
 type SP = Promise<Record<string, string | string[] | undefined>>;
 const TYPES = Object.keys(REC_LABEL) as RecType[];
+const TILE_ICON: Record<RecType, GlyphName> = { "idle-vm": "power", "unattached-disk": "disk", oversized: "gauge" };
 
 const WHY: Record<RecType, string> = {
   "idle-vm": `Running, but averaged under ${RULES.idleAvgCpu}% CPU and never passed ${RULES.idleMaxCpu}% in 14 days.`,
@@ -52,11 +53,13 @@ async function Recommendations({ searchParams }: { searchParams: SP }) {
       ) : (
         <>
           <div className="tiles">
-            <Tile label="All recommendations" value={`${money(total)}/mo`} sub={`${items.length} items · ${money(total * 12)} a year`} href="/recommendations" current={!filter} />
+            <Tile label="All recommendations" icon="coins" accent="green" value={`${money(total)}/mo`} sub={`${items.length} items · ${money(total * 12)} a year`} href="/recommendations" current={!filter} />
             {TYPES.map((t) => (
               <Tile
                 key={t}
                 label={`${REC_LABEL[t]}s`}
+                icon={TILE_ICON[t]}
+                accent="blue"
                 value={`${money(of(t).reduce((a, r) => a + r.monthlySavings, 0))}/mo`}
                 sub={`${of(t).length} found`}
                 href={`/recommendations?type=${t}`}
