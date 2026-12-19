@@ -226,9 +226,15 @@ export async function saveSettingsAction(_prev: SettingsState, form: FormData): 
 
 export type FormState = { ok?: string; error?: string; at?: number } | null;
 
+// Parse the way a browser would (it strips tabs and newlines, and treats `\` as `/`), then keep only same-origin paths.
 const safeNext = (raw: unknown) => {
-  const next = String(raw ?? "");
-  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
+  const base = "http://same-origin.invalid";
+  try {
+    const url = new URL(String(raw ?? "/"), base);
+    return url.origin === base ? url.pathname + url.search + url.hash : "/";
+  } catch {
+    return "/";
+  }
 };
 
 export async function signInAction(_prev: FormState, form: FormData): Promise<FormState> {
