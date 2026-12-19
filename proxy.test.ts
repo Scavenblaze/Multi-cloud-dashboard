@@ -1,0 +1,140 @@
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { setupTestDb } from "@/test/db.test";
+import { cookieJar } from "@/test/next-mocks.test";
+import { signInAs } from "@/test/fixtures.test";
+import { setPassword } from "@/lib/auth";
+import { saveSettings } from "@/lib/settings";
+import { encodeSession, SESSION_COOKIE } from "@/lib/session";
+
+setupTestDb({ resetEach: true });
+
+// proxy.ts caches its answers for 10 s, so each test loads a fresh copy.
+async function loadProxy() {
+  vi.resetModules();
+  return (await import("./proxy")).proxy;
+}
+
+const request = (path: string, token?: string) =>
+  new NextRequest(`http://localhost${path}`, { headers: token ? { cookie: `${SESSION_COOKIE}=${token}` } : {} });
+
+const passes = (res: Response) => res.headers.get("x-middleware-next") === "1";
+const redirectTarget = (res: Response) => {
+  const loc = res.headers.get("location");
+  return loc ? new URL(loc).pathname + new URL(loc).search : null;
+};
+
+async function adminSession() {
+  await signInAs("admin");
+  return cookieJar.get(SESSION_COOKIE)!;
+}
+
+beforeEach(() => cookieJar.clear());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+});
+
+describe("proxy", () => {
+  it("lets everything through when no database is configured", async () => {
+    const proxy = await loadProxy();
+    const saved = process.env.MONGODB_URI;
+    delete process.env.MONGODB_URI;
+    try {
+      expect(passes(await proxy(request("/budgets")))).toBe(true);
+    } finally {
+      process.env.MONGODB_URI = saved;
+    }
+  });
+
+  it("lets everyone through while sign-in isn't required", async () => {
+    await adminSession();
+    const proxy = await loadProxy();
+    expect(passes(await proxy(request("/settings")))).toBe(true);
+    expect(passes(await proxy(request("/api/sample/aws")))).toBe(true);
+  });
+
+  it("lets everyone through when sign-in is required but no account exists yet", async () => {
+    await saveSettings({ requireLogin: true });
+    const proxy = await loadProxy();
+    expect(passes(await proxy(request("/budgets")))).toBe(true);
+  });
+
+  describe("when sign-in is required", () => {
+    let token: string;
+    beforeEach(async () => {
+      token = await adminSession();
+      await saveSettings({ requireLogin: true });
+    });
+
+    it("sends signed-out visitors to the sign-in page, remembering where they were going", async () => {
+      const proxy = await loadProxy();
+      const res = await proxy(request("/budgets?days=7"));
+      expect(res.status).toBe(307);
+      expect(redirectTarget(res)).toBe(`/login?next=${encodeURIComponent("/budgets?days=7")}`);
+      expect(redirectTarget(await proxy(request("/")))).toBe("/login");
+    });
+
+    it("always lets the sign-in page through", async () => {
+      const proxy = await loadProxy();
+      expect(passes(await proxy(request("/login")))).toBe(true);
+    });
+
+    it("answers API calls with 401 instead of a redirect", async () => {
+      const proxy = await loadProxy();
+      const res = await proxy(request("/api/import"));
+      expect(res.status).toBe(401);
+      expect(await res.json()).toEqual({ error: "Sign in first." });
+    });
+
+    it("lets a valid session through", async () => {
+      const proxy = await loadProxy();
+      expect(passes(await proxy(request("/settings", token)))).toBe(true);
+      expect(passes(await proxy(request("/api/sample/aws", token)))).toBe(true);
+    });
+
+    it("refuses forged, expired and outdated sessions", async () => {
+      const proxy = await loadProxy();
+      expect(redirectTarget(await proxy(request("/settings", "forged.token")))).toMatch(/^\/login/);
+      const expired = encodeSession({ sub: "admin@example.com", sv: 1, exp: Date.now() - 1 });
+      expect(redirectTarget(await proxy(request("/settings", expired)))).toMatch(/^\/login/);
+      const ghost = encodeSession({ sub: "ghost@example.com", sv: 1, exp: Date.now() + 60_000 });
+      expect(redirectTarget(await proxy(request("/settings", ghost)))).toMatch(/^\/login/);
+    });
+
+    it("refuses a session once the password has changed", async () => {
+      const email = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString()).sub as string;
+      await setPassword(email, "new-password-123");
+      const proxy = await loadProxy();
+      expect(redirectTarget(await proxy(request("/settings", token)))).toMatch(/^\/login/);
+    });
+
+    it("answers 503 when it can't check", async () => {
+      vi.resetModules();
+      const mongodb = await import("@/lib/mongodb");
+      vi.spyOn(mongodb, "collections").mockRejectedValue(new Error("down"));
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      const { proxy } = await import("./proxy");
+      const res = await proxy(request("/budgets"));
+      expect(res.status).toBe(503);
+    });
+  });
+
+  it("caches the sign-in setting and session checks for 10 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const token = await adminSession();
+    const proxy = await loadProxy();
+    expect(passes(await proxy(request("/budgets")))).toBe(true);
+    await saveSettings({ requireLogin: true });
+    expect(passes(await proxy(request("/budgets")))).toBe(true);
+    vi.advanceTimersByTime(11_000);
+    expect(redirectTarget(await proxy(request("/budgets")))).toMatch(/^\/login/);
+
+    expect(passes(await proxy(request("/budgets", token)))).toBe(true);
+    const email = JSON.parse(Buffer.from(token.split(".")[0], "base64url").toString()).sub as string;
+    await setPassword(email, "new-password-123");
+    expect(passes(await proxy(request("/budgets", token)))).toBe(true);
+    vi.advanceTimersByTime(11_000);
+    expect(redirectTarget(await proxy(request("/budgets", token)))).toMatch(/^\/login/);
+  });
+});
