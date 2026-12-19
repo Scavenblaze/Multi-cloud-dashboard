@@ -49,6 +49,7 @@ async function ensureIndexes(db: Db) {
     ]),
     db.collection<AlertDoc>("alerts").createIndex({ createdAt: -1 }),
     db.collection<ImportDoc>("imports").createIndex({ createdAt: -1 }),
+    db.collection<UserDoc>("users").createIndex({ firstAdmin: 1 }, { unique: true, partialFilterExpression: { firstAdmin: true } }),
   ]);
 }
 

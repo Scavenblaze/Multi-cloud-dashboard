@@ -102,6 +102,7 @@ export interface UserDoc {
   lockedUntil: Date | null;
   createdAt: Date;
   lastLoginAt: Date | null;
+  firstAdmin?: true;
 }
 
 export interface MetaDoc {

@@ -130,7 +130,7 @@ export async function signIn(emailRaw: unknown, password: string): Promise<strin
   return null;
 }
 
-export async function createUser(input: { email: string; name: string; role: Role; password: string }) {
+export async function createUser(input: { email: string; name: string; role: Role; password: string; firstAdmin?: true }) {
   const { users } = await collections();
   const doc: UserDoc = {
     _id: input.email,
@@ -143,11 +143,14 @@ export async function createUser(input: { email: string; name: string; role: Rol
     lockedUntil: null,
     createdAt: new Date(),
     lastLoginAt: null,
+    ...(input.firstAdmin ? { firstAdmin: true as const } : {}),
   };
   try {
     await users.insertOne(doc);
   } catch (err) {
-    if ((err as { code?: number }).code === 11000) throw new AuthError("There's already an account with that email.");
+    if ((err as { code?: number }).code === 11000) {
+      throw new AuthError(input.firstAdmin ? "An admin account already exists. Sign in instead." : "There's already an account with that email.");
+    }
     throw err;
   }
   return doc;
@@ -155,7 +158,7 @@ export async function createUser(input: { email: string; name: string; role: Rol
 
 export async function createFirstAdmin(input: { email: string; name: string; password: string }) {
   if ((await countUsers()) > 0) throw new AuthError("An admin account already exists. Sign in instead.");
-  const doc = await createUser({ ...input, role: "admin" });
+  const doc = await createUser({ ...input, role: "admin", firstAdmin: true });
   await startSession(doc);
 }
 
