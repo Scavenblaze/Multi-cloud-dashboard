@@ -14,7 +14,7 @@ Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel wit
 | **Recommendations** | Idle / oversized VMs and unattached disks, ranked by monthly savings, each with the CLI command that fixes it |
 | **Budgets & alerts** | Budgets per cloud, team or company with forecasts, and the alert history |
 | **Import data** | CSV upload with format detection, where to find each cloud's export, sample data, import history |
-| **Settings** | Alert recipients, sender name and a pause switch; spike, budget and savings thresholds; the dollar-to-rupee rate (optionally re-applied to existing data); the default period; a test email; and connection status |
+| **Settings** | Sign-in requirement and accounts (admins and users); alert recipients, sender name and a pause switch; spike, budget and savings thresholds; the dollar-to-rupee rate (optionally re-applied to existing data); the default period; a test email; and connection status |
 
 ## Deploy to Vercel
 
@@ -25,7 +25,7 @@ npm install
 npm run setup:vercel
 ```
 
-The script logs in, links the project, connects MongoDB (Atlas integration, or `MONGODB_URI` from your shell), generates `CRON_SECRET`, copies any optional settings you have exported (`RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`, `DASHBOARD_PASSWORD`), and deploys to production. Then open the URL and click **Load sample data**.
+The script logs in, links the project, connects MongoDB (Atlas integration, or `MONGODB_URI` from your shell), generates `CRON_SECRET`, generates `AUTH_SECRET` and a one-time `SETUP_CODE`, copies any optional settings you have exported (`RESEND_API_KEY`, `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`), and deploys to production. Then open `/login`, create the admin account with the setup code it prints, and click **Load sample data** on the Import page.
 
 To set it up by hand instead: import the repo in Vercel, add the environment variables below, and deploy. If you bring your own Atlas cluster, allow connections from Vercel (Atlas → Network Access → `0.0.0.0/0`, or Vercel's static IPs on paid plans).
 
@@ -40,12 +40,21 @@ To set it up by hand instead: import the repo in Vercel, add the environment var
 | `ALERT_EMAIL_TO` | no | Starting value for the alert recipients, which you can change in Settings |
 | `ALERT_EMAIL_FROM` | no | Defaults to Resend's shared `onboarding@resend.dev`, which only delivers to your own Resend account address. Use an address on a domain verified in Resend to email anyone |
 | `APP_URL` | no | Link back to the dashboard in alert emails |
-| `DASHBOARD_PASSWORD`, `DASHBOARD_USER` | no | HTTP Basic auth for the whole app (user defaults to `admin`) |
+| `AUTH_SECRET` | yes in production | Signs sign-in session cookies. Any random string of 32+ characters |
+| `SETUP_CODE` | to create the first admin | Asked for when creating the first admin account at `/login`. Does nothing once an admin exists |
 | `SPIKE_THRESHOLD` / `SPIKE_MIN_DELTA` | no | Starting values: `0.4` (40%) and a `₹2000` minimum increase |
 | `IDLE_AVG_CPU`, `IDLE_MAX_CPU`, `OVERSIZED_AVG_CPU`, `OVERSIZED_MAX_CPU` | no | Starting CPU limits for savings rules: `5`, `15`, `20`, `50` |
 | `USD_INR_RATE` | no | Starting rupees-per-dollar rate for USD exports (`88`). Any other currency needs `<CODE>_INR_RATE`, e.g. `EUR_INR_RATE` |
 | `ALERT_LOOKBACK_DAYS` | no | Only alert on spikes in the latest N days of data (default 3) |
 | `TEAM_TAG_KEYS` | no | Tag/label keys read as the team (default `team,owner-team,owner_team,cost-center,costcenter`) |
+
+### Accounts
+
+There are two roles. **Admins** can change settings, import or delete data, manage budgets, run alert checks and add or remove people. **Users** can view every page and change their own password. Every action that changes data checks for an admin on the server, not just in the UI.
+
+The first admin is created at `/login` with `SETUP_CODE`. After that, admins add people under **Settings → Accounts**. Passwords are hashed with scrypt; sessions are HMAC-signed cookies that last 7 days, and changing a password signs that account out everywhere. Eight wrong passwords in a row lock an account for 15 minutes.
+
+**Settings → Access → Require sign-in** decides whether signed-out visitors can view the dashboard. When it's off, anyone with the link can look but not change anything. When it's on, `proxy.ts` sends everyone without a session to `/login`, and API routes return 401. The cron route always uses `CRON_SECRET` instead.
 
 Anything changed on the Settings page is saved in MongoDB (`meta` collection, `_id: "settings"`) and overrides the variables above. **Reset to defaults** goes back to them.
 

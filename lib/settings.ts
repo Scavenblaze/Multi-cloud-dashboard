@@ -2,6 +2,7 @@ import { cache } from "react";
 import { collections, isDbConfigured } from "./mongodb";
 
 export interface AppSettings {
+  requireLogin: boolean;
   alertsEnabled: boolean;
   recipients: string[];
   senderName: string;
@@ -31,6 +32,7 @@ export function parseEmails(raw: string | null | undefined): string[] {
 
 export function defaultSettings(): AppSettings {
   return {
+    requireLogin: false,
     alertsEnabled: true,
     recipients: parseEmails(process.env.ALERT_EMAIL_TO),
     senderName: "Cloud Costs",

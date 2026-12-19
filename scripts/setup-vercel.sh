@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Links the project, connects MongoDB, sets env vars and deploys to production.
-# Reads MONGODB_URI, RESEND_API_KEY, ALERT_EMAIL_FROM, ALERT_EMAIL_TO and DASHBOARD_PASSWORD from the shell if set.
+# Reads MONGODB_URI, RESEND_API_KEY, ALERT_EMAIL_FROM, and ALERT_EMAIL_TO from the shell if set.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 VERCEL="npx --yes vercel@latest"
@@ -30,8 +30,17 @@ fi
 echo "→ Cron secret"
 has_env CRON_SECRET && echo "  CRON_SECRET already set" || set_env CRON_SECRET "$(openssl rand -hex 24)"
 
+echo "→ Sign-in"
+has_env AUTH_SECRET && echo "  AUTH_SECRET already set" || set_env AUTH_SECRET "$(openssl rand -hex 32)"
+if has_env SETUP_CODE; then
+  echo "  SETUP_CODE already set"
+else
+  setup_code="$(openssl rand -hex 6)"
+  set_env SETUP_CODE "$setup_code"
+fi
+
 echo "→ Optional settings"
-for name in RESEND_API_KEY ALERT_EMAIL_FROM ALERT_EMAIL_TO DASHBOARD_PASSWORD; do
+for name in RESEND_API_KEY ALERT_EMAIL_FROM ALERT_EMAIL_TO; do
   if [ -n "${!name:-}" ]; then set_env "$name" "${!name}"; else echo "  skip $name (not set in shell)"; fi
 done
 
@@ -40,4 +49,5 @@ url=$($VERCEL deploy --prod --yes)
 echo "$url"
 has_env APP_URL || set_env APP_URL "$url"
 echo
-echo "Done. Open $url and click \"Load sample data\" (or upload your billing CSVs on the Import page)."
+[ -n "${setup_code:-}" ] && echo "Setup code for the first admin account: $setup_code"
+echo "Done. Open $url/login to create the admin account, then click \"Load sample data\" on the Import page."

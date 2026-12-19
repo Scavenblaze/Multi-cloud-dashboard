@@ -1,0 +1,179 @@
+import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { promisify } from "node:util";
+import { cache } from "react";
+import { cookies } from "next/headers";
+import { collections, isDbConfigured } from "./mongodb";
+import { decodeSession, encodeSession, SESSION_COOKIE, SESSION_DAYS } from "./session";
+import type { Role, UserDoc } from "./types";
+
+const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
+const MAX_FAILURES = 8;
+const LOCK_MINUTES = 15;
+
+export interface CurrentUser {
+  email: string;
+  name: string;
+  role: Role;
+}
+
+export class AuthError extends Error {}
+
+export async function hashPassword(password: string) {
+  const salt = randomBytes(16);
+  const hash = await scrypt(password, salt, 64);
+  return `scrypt$${salt.toString("base64url")}$${hash.toString("base64url")}`;
+}
+
+async function verifyPassword(password: string, stored: string) {
+  const [, salt, hash] = stored.split("$");
+  if (!salt || !hash) return false;
+  const expected = Buffer.from(hash, "base64url");
+  const actual = await scrypt(password, Buffer.from(salt, "base64url"), expected.length);
+  return timingSafeEqual(expected, actual);
+}
+
+export function normalizeEmail(raw: unknown) {
+  const email = String(raw ?? "").trim().toLowerCase();
+  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null;
+}
+
+export function checkPassword(pw: string) {
+  if (pw.length < 10) return "Passwords need at least 10 characters.";
+  if (pw.length > 200) return "That password is too long.";
+  return null;
+}
+
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  if (!isDbConfigured()) return null;
+  const session = decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
+  if (!session) return null;
+  const { users } = await collections();
+  const u = await users.findOne({ _id: session.sub });
+  if (!u || u.sessionVersion !== session.sv) return null;
+  return { email: u._id, name: u.name, role: u.role };
+});
+
+export async function requireAdmin() {
+  const u = await getCurrentUser();
+  if (!u) throw new AuthError("Sign in as an admin to do that.");
+  if (u.role !== "admin") throw new AuthError("Only admins can do that.");
+  return u;
+}
+
+export async function requireUser() {
+  const u = await getCurrentUser();
+  if (!u) throw new AuthError("Sign in first.");
+  return u;
+}
+
+async function startSession(u: UserDoc) {
+  const exp = Date.now() + SESSION_DAYS * 86_400_000;
+  (await cookies()).set(SESSION_COOKIE, encodeSession({ sub: u._id, sv: u.sessionVersion, exp }), {
+    httpOnly: true,
+    sameSite: "lax",
+    secure: process.env.NODE_ENV === "production",
+    path: "/",
+    expires: new Date(exp),
+  });
+}
+
+export async function endSession() {
+  (await cookies()).delete(SESSION_COOKIE);
+}
+
+export async function countUsers() {
+  const { users } = await collections();
+  return users.countDocuments();
+}
+
+export async function signIn(emailRaw: unknown, password: string): Promise<string | null> {
+  const email = normalizeEmail(emailRaw);
+  const { users } = await collections();
+  const u = email ? await users.findOne({ _id: email }) : null;
+  if (!u) {
+    await hashPassword(password);
+    return "Wrong email or password.";
+  }
+  if (u.lockedUntil && u.lockedUntil > new Date()) {
+    return `Too many failed attempts. Try again after ${u.lockedUntil.toISOString().slice(11, 16)} UTC.`;
+  }
+  if (!(await verifyPassword(password, u.passwordHash))) {
+    const failed = (u.failedLogins ?? 0) + 1;
+    const lock = failed >= MAX_FAILURES ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null;
+    await users.updateOne({ _id: u._id }, { $set: { failedLogins: lock ? 0 : failed, lockedUntil: lock } });
+    return "Wrong email or password.";
+  }
+  await users.updateOne({ _id: u._id }, { $set: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
+  await startSession(u);
+  return null;
+}
+
+export async function createUser(input: { email: string; name: string; role: Role; password: string }) {
+  const { users } = await collections();
+  const doc: UserDoc = {
+    _id: input.email,
+    name: input.name,
+    role: input.role,
+    passwordHash: await hashPassword(input.password),
+    sessionVersion: 1,
+    failedLogins: 0,
+    lockedUntil: null,
+    createdAt: new Date(),
+    lastLoginAt: null,
+  };
+  try {
+    await users.insertOne(doc);
+  } catch (err) {
+    if ((err as { code?: number }).code === 11000) throw new AuthError("There's already an account with that email.");
+    throw err;
+  }
+  return doc;
+}
+
+export async function createFirstAdmin(input: { email: string; name: string; password: string }) {
+  if ((await countUsers()) > 0) throw new AuthError("An admin account already exists. Sign in instead.");
+  const doc = await createUser({ ...input, role: "admin" });
+  await startSession(doc);
+}
+
+export async function listUsers() {
+  const { users } = await collections();
+  return users.find({}, { projection: { passwordHash: 0 } }).sort({ role: 1, createdAt: 1 }).toArray();
+}
+
+async function adminCountExcluding(email: string) {
+  const { users } = await collections();
+  return users.countDocuments({ role: "admin", _id: { $ne: email } });
+}
+
+export async function setRole(email: string, role: Role) {
+  if (role === "user" && (await adminCountExcluding(email)) === 0) throw new AuthError("There has to be at least one admin.");
+  const { users } = await collections();
+  await users.updateOne({ _id: email }, { $set: { role } });
+}
+
+export async function setPassword(email: string, password: string, keepSession = false) {
+  const { users } = await collections();
+  const u = await users.findOneAndUpdate(
+    { _id: email },
+    { $set: { passwordHash: await hashPassword(password), failedLogins: 0, lockedUntil: null }, $inc: { sessionVersion: 1 } },
+    { returnDocument: "after" },
+  );
+  if (!u) throw new AuthError("No such account.");
+  if (keepSession) await startSession(u);
+}
+
+export async function changeOwnPassword(email: string, current: string, next: string) {
+  const { users } = await collections();
+  const u = await users.findOne({ _id: email });
+  if (!u || !(await verifyPassword(current, u.passwordHash))) throw new AuthError("Your current password is wrong.");
+  await setPassword(email, next, true);
+}
+
+export async function deleteUser(email: string) {
+  const { users } = await collections();
+  const u = await users.findOne({ _id: email });
+  if (!u) return;
+  if (u.role === "admin" && (await adminCountExcluding(email)) === 0) throw new AuthError("You can't remove the last admin.");
+  await users.deleteOne({ _id: email });
+}

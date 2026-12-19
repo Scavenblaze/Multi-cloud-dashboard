@@ -1,11 +1,14 @@
 import { NextResponse } from "next/server";
 import { importCsv, ImportError } from "@/lib/ingest";
 import { isDbConfigured } from "@/lib/mongodb";
+import { getCurrentUser } from "@/lib/auth";
 
 export const maxDuration = 60;
 
 export async function POST(req: Request) {
   if (!isDbConfigured()) return NextResponse.json({ error: "MONGODB_URI is not configured." }, { status: 503 });
+  const user = await getCurrentUser();
+  if (user?.role !== "admin") return NextResponse.json({ error: "Only admins can import data." }, { status: user ? 403 : 401 });
   let form: FormData;
   try {
     form = await req.formData();

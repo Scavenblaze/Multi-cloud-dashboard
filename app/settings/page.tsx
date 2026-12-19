@@ -11,11 +11,14 @@ import { Card, Notice, PageHead, PageSkeleton, Status } from "@/components/ui";
 import { RunAlertsButton, TestEmailForm } from "@/components/ActionButtons";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Field, NumberInput, Switch } from "@/components/SettingsFields";
+import { AccountList, AddAccountForm, ChangePasswordForm } from "@/components/AccountForms";
+import { getCurrentUser, listUsers } from "@/lib/auth";
+import { authSecret } from "@/lib/session";
 
 export default function SettingsPage() {
   return (
     <>
-      <PageHead title="Settings" description="Choose who gets alerts, how sensitive spike and savings checks are, and how costs are converted and shown." />
+      <PageHead title="Settings" description="Who can see the dashboard, who gets alerts, how sensitive spike and savings checks are, and how costs are converted and shown." />
       <Suspense fallback={<PageSkeleton />}>
         <Settings />
       </Suspense>
@@ -47,25 +50,73 @@ async function Settings() {
       </Notice>
     );
   }
-  const [bounds, records, lastRun, s, saved] = await Promise.all([
+  const [bounds, records, lastRun, s, saved, me] = await Promise.all([
     getBounds(),
     collections().then((c) => c.costs.estimatedDocumentCount()),
     getLastAlertRun(),
     getSettings(),
     getSavedSettings(),
+    getCurrentUser(),
   ]);
+  const isAdmin = me?.role === "admin";
+  const accounts = isAdmin ? await listUsers() : [];
+  const readOnly = !isAdmin;
   const d = defaultSettings();
   const email = emailConfigured();
-  const auth = Boolean(process.env.DASHBOARD_PASSWORD);
   const form = (fields: (keyof AppSettings)[]) => ({
     fields,
     version: JSON.stringify(fields.map((k) => s[k])),
     customized: fields.some((k) => k in saved),
+    readOnly,
   });
 
   return (
     <div className="stack">
-      <Card title="Email alerts" subtitle="Spike and budget alerts go out as one email after each daily check" actions={<RunAlertsButton />}>
+      {!isAdmin ? (
+        <Notice
+          tone="info"
+          title={me ? "Only admins can change these settings" : "Sign in as an admin to change settings"}
+          action={me ? undefined : <Link className="btn btn-sm" href="/login?next=/settings">Sign in</Link>}
+        >
+          {me ? "You can see how everything is set up and change your own password below." : "You can see how everything is set up, but changes need an admin account."}
+        </Notice>
+      ) : null}
+
+      <Card title="Access" subtitle="Who can open the dashboard">
+        <SettingsForm {...form(["requireLogin"])}>
+          <Switch
+            name="requireLogin"
+            checked={s.requireLogin}
+            label="Require sign-in to see the dashboard"
+            description="When off, anyone with the link can look around, but only admins can change anything. When on, everyone needs an account."
+          />
+        </SettingsForm>
+        <p className="hint">Admins can change settings, import or delete data, manage budgets, send alerts and add people. Users can view everything and change their own password.</p>
+      </Card>
+
+      {isAdmin ? (
+        <Card title="Accounts" subtitle={`${accounts.length} account${accounts.length === 1 ? "" : "s"}`}>
+          <AccountList
+            accounts={accounts.map((u) => ({
+              email: u._id,
+              name: u.name,
+              role: u.role,
+              lastLogin: u.lastLoginAt ? `last signed in ${longDate(u.lastLoginAt)}` : "never signed in",
+              isYou: u._id === me?.email,
+            }))}
+          />
+          <p className="section-label">Add someone</p>
+          <AddAccountForm />
+        </Card>
+      ) : null}
+
+      {me ? (
+        <Card title="Your account" subtitle={`${me.name} · ${me.email} · ${me.role === "admin" ? "Admin" : "User"}`}>
+          <ChangePasswordForm />
+        </Card>
+      ) : null}
+
+      <Card title="Email alerts" subtitle="Spike and budget alerts go out as one email after each daily check" actions={isAdmin ? <RunAlertsButton /> : undefined}>
         {!email ? (
           <div style={{ marginBottom: 18 }}>
             <Notice tone="warn" title="Email isn't connected">
@@ -87,7 +138,7 @@ async function Settings() {
         {email && senderAddress() === SHARED_SENDER ? (
           <p className="hint">Resend&apos;s shared sender only delivers to your own Resend account address. To email anyone else, verify a domain in Resend and set ALERT_EMAIL_FROM.</p>
         ) : null}
-        {email ? (
+        {email && isAdmin ? (
           <div className="settings-sub">
             <TestEmailForm placeholder={s.recipients[0] ?? "you@example.com"} />
           </div>
@@ -186,8 +237,8 @@ async function Settings() {
             {lastRun ? `Last run ${longDate(lastRun.at)} at ${lastRun.at.toISOString().slice(11, 16)} UTC: ${lastRun.result.newAlerts} new alert${lastRun.result.newAlerts === 1 ? "" : "s"}.` : "Hasn't run yet."}
             {process.env.CRON_SECRET ? "" : " Set CRON_SECRET so only Vercel can trigger it."}
           </Row>
-          <Row ok={auth || "off"} label={auth ? "On" : "Off"} title="Password protection">
-            {auth ? "The dashboard asks for a password." : "Anyone with the link can see this dashboard. Set DASHBOARD_PASSWORD to require one."}
+          <Row ok={Boolean(authSecret())} title="Accounts and sign-in">
+            {authSecret() ? "AUTH_SECRET is set, so sign-in sessions are signed." : "Set AUTH_SECRET (a random string of 32+ characters) to enable sign-in."}
           </Row>
         </ul>
       </Card>

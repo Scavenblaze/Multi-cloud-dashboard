@@ -90,6 +90,20 @@ export interface AlertDoc {
   createdAt: Date;
 }
 
+export type Role = "admin" | "user";
+
+export interface UserDoc {
+  _id: string;
+  name: string;
+  role: Role;
+  passwordHash: string;
+  sessionVersion: number;
+  failedLogins: number;
+  lockedUntil: Date | null;
+  createdAt: Date;
+  lastLoginAt: Date | null;
+}
+
 export interface MetaDoc {
   _id: string;
   at: Date;

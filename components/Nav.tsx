@@ -2,6 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { signOutAction } from "@/app/actions";
+import type { CurrentUser } from "@/lib/auth";
 
 export interface NavCounts {
   spikes: number;
@@ -58,7 +60,7 @@ const GROUPS: { label: string; items: Item[] }[] = [
   },
 ];
 
-export function Nav({ counts }: { counts: NavCounts | null }) {
+export function Nav({ counts, user, canSignIn }: { counts: NavCounts | null; user: CurrentUser | null; canSignIn: boolean }) {
   const path = usePathname();
   return (
     <>
@@ -96,6 +98,22 @@ export function Nav({ counts }: { counts: NavCounts | null }) {
           </>
         ) : null}
       </div>
+      {user ? (
+        <div className="account">
+          <span className="avatar" aria-hidden>{user.name.trim()[0]?.toUpperCase() ?? "?"}</span>
+          <span className="account-text">
+            <span className="account-name">{user.name}</span>
+            <span className="account-role">{user.role === "admin" ? "Admin" : "User"}</span>
+          </span>
+          <form action={signOutAction}>
+            <button className="account-out" type="submit">Sign out</button>
+          </form>
+        </div>
+      ) : canSignIn && path !== "/login" ? (
+        <Link className="account account-signin" href={`/login${path === "/" ? "" : `?next=${encodeURIComponent(path)}`}`}>
+          Sign in
+        </Link>
+      ) : null}
     </>
   );
 }

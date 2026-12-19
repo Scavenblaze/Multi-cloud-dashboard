@@ -1,6 +1,23 @@
 "use server";
 
 import { refresh } from "next/cache";
+import { redirect } from "next/navigation";
+import { timingSafeEqual } from "node:crypto";
+import {
+  AuthError,
+  changeOwnPassword,
+  checkPassword,
+  createFirstAdmin,
+  createUser,
+  deleteUser,
+  endSession,
+  normalizeEmail,
+  requireAdmin,
+  requireUser,
+  setPassword,
+  setRole,
+  signIn,
+} from "@/lib/auth";
 import { loadSampleData, clearAllData } from "@/lib/demo";
 import { runAlertChecks, type AlertRunResult } from "@/lib/alerts";
 import { createBudget, deleteBudget } from "@/lib/budgets";
@@ -9,12 +26,16 @@ import { renderEmail, sendEmail } from "@/lib/email";
 import { getSettings, parseEmails, reconvertUsd, saveSettings, type AppSettings } from "@/lib/settings";
 import { RANGE_OPTIONS } from "@/lib/queries";
 
+const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
+
 export async function loadSampleAction() {
+  await requireAdmin();
   await loadSampleData();
   refresh();
 }
 
 export async function clearDataAction() {
+  await requireAdmin();
   await clearAllData();
   refresh();
 }
@@ -23,6 +44,7 @@ export type RunAlertsState = { result?: AlertRunResult; error?: string } | null;
 
 export async function runAlertsAction(): Promise<RunAlertsState> {
   try {
+    await requireAdmin();
     const result = await runAlertChecks();
     refresh();
     return { result };
@@ -34,6 +56,11 @@ export async function runAlertsAction(): Promise<RunAlertsState> {
 export type BudgetFormState = { error?: string; ok?: boolean } | null;
 
 export async function createBudgetAction(_prev: BudgetFormState, form: FormData): Promise<BudgetFormState> {
+  try {
+    await requireAdmin();
+  } catch (err) {
+    return { error: message(err) };
+  }
   const name = String(form.get("name") ?? "").trim();
   const scope = String(form.get("scope") ?? "total");
   const limit = Number(form.get("monthlyLimit"));
@@ -58,6 +85,7 @@ export async function createBudgetAction(_prev: BudgetFormState, form: FormData)
 }
 
 export async function deleteBudgetAction(form: FormData) {
+  await requireAdmin();
   const id = String(form.get("id") ?? "");
   if (id) await deleteBudget(id);
   refresh();
@@ -66,6 +94,11 @@ export async function deleteBudgetAction(form: FormData) {
 export type TestEmailState = { ok?: string; error?: string } | null;
 
 export async function sendTestEmailAction(_prev: TestEmailState, form: FormData): Promise<TestEmailState> {
+  try {
+    await requireAdmin();
+  } catch (err) {
+    return { error: message(err) };
+  }
   const typed = parseEmails(String(form.get("to") ?? ""));
   const to = typed.length ? typed : (await getSettings()).recipients;
   if (!to.length) return { error: "Enter an address, or add default recipients above." };
@@ -81,6 +114,7 @@ export async function sendTestEmailAction(_prev: TestEmailState, form: FormData)
 export type SettingsState = { ok?: string; error?: string; at?: number } | null;
 
 const SETTING_KEYS = new Set<keyof AppSettings>([
+  "requireLogin",
   "alertsEnabled",
   "recipients",
   "senderName",
@@ -97,6 +131,11 @@ const SETTING_KEYS = new Set<keyof AppSettings>([
 ]);
 
 export async function saveSettingsAction(_prev: SettingsState, form: FormData): Promise<SettingsState> {
+  try {
+    await requireAdmin();
+  } catch (err) {
+    return { error: message(err) };
+  }
   const fields = String(form.get("_fields") ?? "")
     .split(",")
     .filter((k): k is keyof AppSettings => SETTING_KEYS.has(k as keyof AppSettings));
@@ -120,7 +159,8 @@ export async function saveSettingsAction(_prev: SettingsState, form: FormData): 
     for (const k of fields) {
       switch (k) {
         case "alertsEnabled":
-          patch.alertsEnabled = form.get("alertsEnabled") === "on";
+        case "requireLogin":
+          patch[k] = form.get(k) === "on";
           break;
         case "recipients": {
           const raw = String(form.get("recipients") ?? "");
@@ -182,4 +222,113 @@ export async function saveSettingsAction(_prev: SettingsState, form: FormData): 
   }
   refresh();
   return { ok, at: Date.now() };
+}
+
+export type FormState = { ok?: string; error?: string; at?: number } | null;
+
+const safeNext = (raw: unknown) => {
+  const next = String(raw ?? "");
+  return next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/\\") ? next : "/";
+};
+
+export async function signInAction(_prev: FormState, form: FormData): Promise<FormState> {
+  const error = await signIn(form.get("email"), String(form.get("password") ?? ""));
+  if (error) return { error };
+  redirect(safeNext(form.get("next")));
+}
+
+export async function signOutAction() {
+  await endSession();
+  redirect("/");
+}
+
+function setupCodeMatches(given: string) {
+  const expected = process.env.SETUP_CODE ?? "";
+  if (!expected) return process.env.NODE_ENV !== "production";
+  const a = Buffer.from(given.trim());
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+export async function setupAdminAction(_prev: FormState, form: FormData): Promise<FormState> {
+  if (process.env.NODE_ENV === "production" && !process.env.SETUP_CODE) {
+    return { error: "Set SETUP_CODE in the Vercel project first, then redeploy." };
+  }
+  if (!setupCodeMatches(String(form.get("code") ?? ""))) return { error: "That setup code is wrong." };
+  const email = normalizeEmail(form.get("email"));
+  const name = String(form.get("name") ?? "").trim().slice(0, 80);
+  const password = String(form.get("password") ?? "");
+  if (!email) return { error: "Enter a valid email address." };
+  if (!name) return { error: "Enter your name." };
+  const weak = checkPassword(password);
+  if (weak) return { error: weak };
+  try {
+    await createFirstAdmin({ email, name, password });
+  } catch (err) {
+    return { error: message(err) };
+  }
+  redirect("/settings");
+}
+
+async function adminAction(fn: () => Promise<string>): Promise<FormState> {
+  try {
+    await requireAdmin();
+    const ok = await fn();
+    refresh();
+    return { ok, at: Date.now() };
+  } catch (err) {
+    if (err instanceof AuthError) return { error: err.message, at: Date.now() };
+    throw err;
+  }
+}
+
+export async function createUserAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return adminAction(async () => {
+    const email = normalizeEmail(form.get("email"));
+    const name = String(form.get("name") ?? "").trim().slice(0, 80);
+    const role = form.get("role") === "admin" ? "admin" : "user";
+    const password = String(form.get("password") ?? "");
+    if (!email) throw new AuthError("Enter a valid email address.");
+    if (!name) throw new AuthError("Enter a name.");
+    const weak = checkPassword(password);
+    if (weak) throw new AuthError(weak);
+    await createUser({ email, name, role, password });
+    return `Added ${name}. Share the password with them privately.`;
+  });
+}
+
+export async function updateUserAction(_prev: FormState, form: FormData): Promise<FormState> {
+  return adminAction(async () => {
+    const email = normalizeEmail(form.get("email"));
+    if (!email) throw new AuthError("No such account.");
+    const intent = form.get("_intent");
+    if (intent === "remove") {
+      await deleteUser(email);
+      return `Removed ${email}.`;
+    }
+    if (intent === "password") {
+      const password = String(form.get("password") ?? "");
+      const weak = checkPassword(password);
+      if (weak) throw new AuthError(weak);
+      await setPassword(email, password);
+      return `New password set for ${email}. They've been signed out everywhere.`;
+    }
+    await setRole(email, form.get("role") === "admin" ? "admin" : "user");
+    return `Updated ${email}.`;
+  });
+}
+
+export async function changePasswordAction(_prev: FormState, form: FormData): Promise<FormState> {
+  try {
+    const me = await requireUser();
+    const next = String(form.get("next") ?? "");
+    const weak = checkPassword(next);
+    if (weak) return { error: weak };
+    if (next !== String(form.get("confirm") ?? "")) return { error: "The new passwords don't match." };
+    await changeOwnPassword(me.email, String(form.get("current") ?? ""), next);
+    return { ok: "Password changed. Other devices have been signed out.", at: Date.now() };
+  } catch (err) {
+    if (err instanceof AuthError) return { error: err.message };
+    throw err;
+  }
 }

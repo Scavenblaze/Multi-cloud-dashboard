@@ -1,12 +1,14 @@
+import Link from "next/link";
 import { Suspense } from "react";
 import { connection } from "next/server";
 import { getRecentImports } from "@/lib/queries";
 import { isDbConfigured } from "@/lib/mongodb";
 import { longDate } from "@/lib/format";
-import { Card, PageHead, Pill, Placeholder } from "@/components/ui";
+import { Card, Notice, PageHead, Pill, Placeholder } from "@/components/ui";
 import { SetupNeeded } from "@/components/DataGuard";
 import { ClearDataButton, LoadSampleButton } from "@/components/ActionButtons";
 import { Uploader } from "@/components/Uploader";
+import { getCurrentUser } from "@/lib/auth";
 
 export default function ImportPage() {
   return (
@@ -60,27 +62,39 @@ const GUIDES = [
 async function ImportContent() {
   await connection();
   if (!isDbConfigured()) return <SetupNeeded />;
-  const imports = await getRecentImports(12);
+  const [imports, me] = await Promise.all([getRecentImports(12), getCurrentUser()]);
+  const isAdmin = me?.role === "admin";
   return (
     <div className="stack">
-      <div className="grid grid-main">
-        <Card title="Upload files" subtitle="Drop any mix of AWS, Google Cloud, Azure and inventory CSVs. The type is detected automatically.">
-          <Uploader />
-        </Card>
-        <Card title="Just trying it out?" subtitle="Load 90 days of made-up spend for a 5-team company on all three clouds.">
-          <div className="actions">
-            <LoadSampleButton />
-          </div>
-          <p className="hint">This replaces any data already loaded. The sample includes spikes, idle machines and forgotten disks to find.</p>
-          <p className="small muted" style={{ marginTop: 14 }}>Or download the sample files and upload them yourself:</p>
-          <div className="actions small" style={{ marginTop: 6, gap: 14 }}>
-            <a href="/api/sample/aws" download>AWS</a>
-            <a href="/api/sample/gcp" download>Google Cloud</a>
-            <a href="/api/sample/azure" download>Azure</a>
-            <a href="/api/sample/inventory" download>Inventory</a>
-          </div>
-        </Card>
-      </div>
+      {!isAdmin ? (
+        <Notice
+          tone="info"
+          title="Only admins can import or delete data"
+          action={me ? undefined : <Link className="btn btn-sm" href="/login?next=/import">Sign in</Link>}
+        >
+          You can still see what&apos;s been imported and how to get each export.
+        </Notice>
+      ) : null}
+      {isAdmin ? (
+        <div className="grid grid-main">
+          <Card title="Upload files" subtitle="Drop any mix of AWS, Google Cloud, Azure and inventory CSVs. The type is detected automatically.">
+            <Uploader />
+          </Card>
+          <Card title="Just trying it out?" subtitle="Load 90 days of made-up spend for a 5-team company on all three clouds.">
+            <div className="actions">
+              <LoadSampleButton />
+            </div>
+            <p className="hint">This replaces any data already loaded. The sample includes spikes, idle machines and forgotten disks to find.</p>
+            <p className="small muted" style={{ marginTop: 14 }}>Or download the sample files and upload them yourself:</p>
+            <div className="actions small" style={{ marginTop: 6, gap: 14 }}>
+              <a href="/api/sample/aws" download>AWS</a>
+              <a href="/api/sample/gcp" download>Google Cloud</a>
+              <a href="/api/sample/azure" download>Azure</a>
+              <a href="/api/sample/inventory" download>Inventory</a>
+            </div>
+          </Card>
+        </div>
+      ) : null}
 
       <Card title="Where to get each export">
         <div className="grid grid-2" style={{ gap: 24 }}>
@@ -100,7 +114,7 @@ async function ImportContent() {
         </div>
       </Card>
 
-      <Card flush title="Import history" actions={imports.length ? <ClearDataButton /> : undefined}>
+      <Card flush title="Import history" actions={imports.length && isAdmin ? <ClearDataButton /> : undefined}>
         {imports.length === 0 ? (
           <p className="muted" style={{ padding: "0 20px 20px" }}>Nothing imported yet.</p>
         ) : (

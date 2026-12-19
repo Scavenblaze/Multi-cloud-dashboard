@@ -10,6 +10,7 @@ import { Card, Icon, Notice, PageHead, PageSkeleton, Pill, Status } from "@/comp
 import { dataGuard } from "@/components/DataGuard";
 import { RunAlertsButton, SubmitButton } from "@/components/ActionButtons";
 import { BudgetForm } from "@/components/BudgetForm";
+import { getCurrentUser } from "@/lib/auth";
 import { deleteBudgetAction } from "@/app/actions";
 
 export default function BudgetsPage() {
@@ -28,7 +29,7 @@ function summary(e: BudgetEvaluation) {
   return { tone: "ok" as const, label: "On track", text: `Forecast ${money(e.forecast)}, leaving ${money(e.budget.monthlyLimit - e.forecast)} spare.` };
 }
 
-function BudgetCard({ e, recipients }: { e: BudgetEvaluation; recipients: string[] }) {
+function BudgetCard({ e, recipients, canEdit }: { e: BudgetEvaluation; recipients: string[]; canEdit: boolean }) {
   const s = summary(e);
   const fill = s.tone === "bad" ? "var(--critical)" : s.tone === "warn" ? "var(--warning)" : "var(--good)";
   const scale = Math.max(1, e.pctForecast) * 1.04;
@@ -65,10 +66,12 @@ function BudgetCard({ e, recipients }: { e: BudgetEvaluation; recipients: string
       <p className="small muted" style={{ marginTop: 10 }}>{s.text}</p>
       <div className="small faint" style={{ marginTop: 12, paddingTop: 10, borderTop: "1px solid var(--border)", display: "flex", justifyContent: "space-between", gap: 8, alignItems: "center" }}>
         <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{to.length ? `Alerts to ${to.join(", ")}` : "No alert recipients"}</span>
-        <form action={deleteBudgetAction}>
-          <input type="hidden" name="id" value={e.budget._id} />
-          <SubmitButton className="btn btn-link small" pendingText="Removing…">Remove</SubmitButton>
-        </form>
+        {canEdit ? (
+          <form action={deleteBudgetAction}>
+            <input type="hidden" name="id" value={e.budget._id} />
+            <SubmitButton className="btn btn-link small" pendingText="Removing…">Remove</SubmitButton>
+          </form>
+        ) : null}
       </div>
     </section>
   );
@@ -77,12 +80,14 @@ function BudgetCard({ e, recipients }: { e: BudgetEvaluation; recipients: string
 async function Budgets() {
   const guard = await dataGuard();
   if (guard) return <><PageHead title="Budgets & alerts" />{guard}</>;
-  const [{ evaluations, anchor }, history, teams, settings] = await Promise.all([
+  const [{ evaluations, anchor }, history, teams, settings, me] = await Promise.all([
     evaluateBudgets(),
     getAlertHistory(),
     collections().then((c) => c.costs.distinct("team")),
     getSettings(),
+    getCurrentUser(),
   ]);
+  const isAdmin = me?.role === "admin";
   const recipients = settings.recipients;
 
   return (
@@ -91,7 +96,7 @@ async function Budgets() {
         title="Budgets & alerts"
         description={`Monthly limits and how this month is tracking${anchor ? ` (data through ${longDate(anchor)})` : ""}. Checks run every morning and email anything new.`}
       >
-        <RunAlertsButton />
+        {isAdmin ? <RunAlertsButton /> : null}
       </PageHead>
 
       <div className="stack">
@@ -109,7 +114,7 @@ async function Budgets() {
         {evaluations.length ? (
           <>
             <div className="grid grid-3">
-              {evaluations.map((e) => <BudgetCard key={e.budget._id} e={e} recipients={recipients} />)}
+              {evaluations.map((e) => <BudgetCard key={e.budget._id} e={e} recipients={recipients} canEdit={isAdmin} />)}
             </div>
             <div className="legend small">
               <span><span className="swatch" style={{ background: "var(--good)" }} />Spent so far</span>
@@ -124,9 +129,13 @@ async function Budgets() {
           </div>
         )}
 
-        <Card title="Add a budget">
-          <BudgetForm teams={teams.filter((t) => t !== "untagged").sort()} warnAt={settings.budgetWarnAt} />
-        </Card>
+        {isAdmin ? (
+          <Card title="Add a budget">
+            <BudgetForm teams={teams.filter((t) => t !== "untagged").sort()} warnAt={settings.budgetWarnAt} />
+          </Card>
+        ) : (
+          <p className="hint" style={{ marginTop: 0 }}>Only admins can add or remove budgets.</p>
+        )}
 
         <Card flush title="Alert history" subtitle="Each spike or budget warning is emailed once. Anything that couldn't be sent is retried on the next check.">
           {history.length === 0 ? (

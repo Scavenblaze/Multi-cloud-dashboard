@@ -8,6 +8,8 @@ import { ThemeToggle } from "@/components/ThemeToggle";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { isDbConfigured } from "@/lib/mongodb";
 import { getAttention } from "@/lib/attention";
+import { getCurrentUser, type CurrentUser } from "@/lib/auth";
+import { getSettings } from "@/lib/settings";
 import { longDate } from "@/lib/format";
 import "./globals.css";
 
@@ -22,9 +24,14 @@ export const metadata: Metadata = {
 async function NavWithCounts() {
   await connection();
   let counts: NavCounts | null = null;
+  let user: CurrentUser | null = null;
+  let canSignIn = false;
   if (isDbConfigured()) {
     try {
-      const a = await getAttention();
+      const [me, settings] = await Promise.all([getCurrentUser(), getSettings()]);
+      user = me;
+      canSignIn = true;
+      const a = me || !settings.requireLogin ? await getAttention() : null;
       if (a) {
         counts = {
           spikes: a.spikes.length,
@@ -36,7 +43,7 @@ async function NavWithCounts() {
       }
     } catch {}
   }
-  return <Nav counts={counts} />;
+  return <Nav counts={counts} user={user} canSignIn={canSignIn} />;
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -59,7 +66,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 <span className="brand-sub">AWS · Google Cloud · Azure</span>
               </span>
             </Link>
-            <Suspense fallback={<Nav counts={null} />}>
+            <Suspense fallback={<Nav counts={null} user={null} canSignIn={false} />}>
               <NavWithCounts />
             </Suspense>
             <ThemeToggle />
