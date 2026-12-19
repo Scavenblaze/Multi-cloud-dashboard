@@ -70,7 +70,7 @@ npm run seed      # load 90 days of sample data (or use the button in the app)
 npm run dev       # http://localhost:3000
 ```
 
-Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv file.csv.gz ...` imports exports of any size directly, gzipped or not. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets. `npm test` runs the Vitest suite, which CI also runs on every push and pull request.
+Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv file.csv.gz ...` imports exports of any size directly, gzipped or not. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets. `npm test` runs the Vitest suite, and `npm run test:coverage` adds a coverage report. The database tests use a throwaway database on the MongoDB at `MONGODB_TEST_URI` (default `mongodb://127.0.0.1:27017`, which the Docker command above provides). CI runs the suite against a MongoDB service on every push and pull request.
 
 ## How it works
 
