@@ -86,6 +86,33 @@ export async function countUsers() {
   return users.countDocuments();
 }
 
+const lockedMessage = (until: Date | null | undefined) =>
+  `Too many failed attempts. Try again ${until ? `after ${until.toISOString().slice(11, 16)} UTC` : `in ${LOCK_MINUTES} minutes`}.`;
+
+// Each guess claims an attempt atomically before the password is checked, so parallel requests can't
+// get more than MAX_FAILURES guesses in before the account locks.
+async function tryPassword(email: string, password: string): Promise<"ok" | "wrong" | "locked"> {
+  const { users } = await collections();
+  const claimed = await users.findOneAndUpdate(
+    { _id: email, $or: [{ lockedUntil: null }, { lockedUntil: { $lte: new Date() } }] },
+    { $inc: { failedLogins: 1 } },
+    { returnDocument: "after" },
+  );
+  if (!claimed) return "locked";
+  const lock = () =>
+    users.updateOne({ _id: email }, { $set: { failedLogins: 0, lockedUntil: new Date(Date.now() + LOCK_MINUTES * 60_000) } });
+  if (claimed.failedLogins > MAX_FAILURES) {
+    await lock();
+    return "locked";
+  }
+  if (await verifyPassword(password, claimed.passwordHash)) {
+    await users.updateOne({ _id: email }, { $set: { failedLogins: 0, lockedUntil: null } });
+    return "ok";
+  }
+  if (claimed.failedLogins >= MAX_FAILURES) await lock();
+  return "wrong";
+}
+
 export async function signIn(emailRaw: unknown, password: string): Promise<string | null> {
   const email = normalizeEmail(emailRaw);
   const { users } = await collections();
@@ -94,16 +121,11 @@ export async function signIn(emailRaw: unknown, password: string): Promise<strin
     await hashPassword(password);
     return "Wrong email or password.";
   }
-  if (u.lockedUntil && u.lockedUntil > new Date()) {
-    return `Too many failed attempts. Try again after ${u.lockedUntil.toISOString().slice(11, 16)} UTC.`;
-  }
-  if (!(await verifyPassword(password, u.passwordHash))) {
-    const failed = (u.failedLogins ?? 0) + 1;
-    const lock = failed >= MAX_FAILURES ? new Date(Date.now() + LOCK_MINUTES * 60_000) : null;
-    await users.updateOne({ _id: u._id }, { $set: { failedLogins: lock ? 0 : failed, lockedUntil: lock } });
-    return "Wrong email or password.";
-  }
-  await users.updateOne({ _id: u._id }, { $set: { failedLogins: 0, lockedUntil: null, lastLoginAt: new Date() } });
+  if (u.lockedUntil && u.lockedUntil > new Date()) return lockedMessage(u.lockedUntil);
+  const result = await tryPassword(u._id, password);
+  if (result === "locked") return lockedMessage(null);
+  if (result === "wrong") return "Wrong email or password.";
+  await users.updateOne({ _id: u._id }, { $set: { lastLoginAt: new Date() } });
   await startSession(u);
   return null;
 }
@@ -164,9 +186,9 @@ export async function setPassword(email: string, password: string, keepSession =
 }
 
 export async function changeOwnPassword(email: string, current: string, next: string) {
-  const { users } = await collections();
-  const u = await users.findOne({ _id: email });
-  if (!u || !(await verifyPassword(current, u.passwordHash))) throw new AuthError("Your current password is wrong.");
+  const result = await tryPassword(email, current);
+  if (result === "locked") throw new AuthError(lockedMessage(null));
+  if (result === "wrong") throw new AuthError("Your current password is wrong.");
   await setPassword(email, next, true);
 }
 
