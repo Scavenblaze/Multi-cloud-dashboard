@@ -29,7 +29,7 @@ export function Uploader() {
     const out: Result[] = [];
     for (const file of Array.from(files)) {
       if (file.size > MAX_BYTES) {
-        out.push({ filename: file.name, ok: false, error: `${(file.size / 1048576).toFixed(1)} MB is over the 4.4 MB per-file limit. Split the export by day/month, or load it with scripts/import.ts.` });
+        out.push({ filename: file.name, ok: false, error: `${(file.size / 1048576).toFixed(1)} MB is over the 4.4 MB per-file limit. Compress it with gzip, split the export by day or month, or load it with npm run import.` });
         setResults([...out]);
         continue;
       }
@@ -56,12 +56,12 @@ export function Uploader() {
         onDragLeave={() => setDrag(false)}
         onDrop={(e) => { e.preventDefault(); setDrag(false); if (e.dataTransfer.files.length) upload(e.dataTransfer.files); }}
       >
-        <p style={{ marginBottom: 12 }}>Drag CSV files here, or</p>
-        <input ref={input} type="file" accept=".csv,text/csv" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
+        <p style={{ marginBottom: 12 }}>Drag CSV or .csv.gz files here, or</p>
+        <input ref={input} type="file" accept=".csv,.gz,text/csv,application/gzip" multiple hidden onChange={(e) => e.target.files && upload(e.target.files)} />
         <button type="button" className="btn btn-primary" disabled={busy} onClick={() => input.current?.click()}>
           {busy ? "Importing…" : "Choose files"}
         </button>
-        <p className="small" style={{ marginTop: 12 }}>Up to 4.4 MB per file. Re-uploading a file updates it instead of counting it twice.</p>
+        <p className="small" style={{ marginTop: 12 }}>Up to 4.4 MB per file, or about 100 MB of CSV when gzipped. Re-uploading a file updates it instead of counting it twice.</p>
       </div>
       {results.length ? (
         <table className="plain-table" style={{ marginTop: 16 }}>

@@ -2,8 +2,9 @@ import { NextResponse } from "next/server";
 import { importCsv, ImportError } from "@/lib/ingest";
 import { isDbConfigured } from "@/lib/mongodb";
 import { getCurrentUser } from "@/lib/auth";
+import { decodeUpload, UploadError } from "@/lib/upload";
 
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 function crossSite(req: Request) {
   const origin = req.headers.get("origin");
@@ -32,10 +33,13 @@ export async function POST(req: Request) {
 
   try {
     const results = [];
-    for (const file of files) results.push(await importCsv(await file.text(), file.name));
+    for (const file of files) {
+      const { text, filename } = decodeUpload(new Uint8Array(await file.arrayBuffer()), file.name);
+      results.push(await importCsv(text, filename));
+    }
     return NextResponse.json(results.length === 1 ? results[0] : { results });
   } catch (err) {
-    if (err instanceof ImportError) return NextResponse.json({ error: err.message }, { status: 422 });
+    if (err instanceof ImportError || err instanceof UploadError) return NextResponse.json({ error: err.message }, { status: 422 });
     console.error(err);
     return NextResponse.json({ error: "Import failed. See the function logs." }, { status: 500 });
   }
