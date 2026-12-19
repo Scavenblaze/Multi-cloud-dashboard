@@ -5,7 +5,19 @@ import { getCurrentUser } from "@/lib/auth";
 
 export const maxDuration = 60;
 
+function crossSite(req: Request) {
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  const host = req.headers.get("x-forwarded-host") ?? req.headers.get("host");
+  try {
+    return new URL(origin).host !== host;
+  } catch {
+    return true;
+  }
+}
+
 export async function POST(req: Request) {
+  if (crossSite(req)) return NextResponse.json({ error: "Cross-site requests aren't allowed." }, { status: 403 });
   if (!isDbConfigured()) return NextResponse.json({ error: "MONGODB_URI is not configured." }, { status: 503 });
   const user = await getCurrentUser();
   if (user?.role !== "admin") return NextResponse.json({ error: "Only admins can import data." }, { status: user ? 403 : 401 });
@@ -25,6 +37,6 @@ export async function POST(req: Request) {
   } catch (err) {
     if (err instanceof ImportError) return NextResponse.json({ error: err.message }, { status: 422 });
     console.error(err);
-    return NextResponse.json({ error: err instanceof Error ? err.message : "Import failed" }, { status: 500 });
+    return NextResponse.json({ error: "Import failed. See the function logs." }, { status: 500 });
   }
 }
