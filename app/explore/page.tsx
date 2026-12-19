@@ -24,7 +24,7 @@ async function Explore({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams;
   const { defaultDays } = await getSettings();
   const f = parseFilters(sp, defaultDays);
-  const dim: Dimension = typeof sp.by === "string" && sp.by in DIMENSIONS ? (sp.by as Dimension) : "service";
+  const dim: Dimension = typeof sp.by === "string" && Object.hasOwn(DIMENSIONS, sp.by) ? (sp.by as Dimension) : "service";
   const data = await getBreakdown(dim, f);
   if (!data) return null;
   const label = (k: string) => (dim === "provider" ? PROVIDER_LABEL[k as Provider] ?? k : dim === "category" ? k[0].toUpperCase() + k.slice(1) : prettyKey(k));

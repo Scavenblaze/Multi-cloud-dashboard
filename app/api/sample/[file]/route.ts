@@ -11,7 +11,7 @@ const FILES = {
 export async function GET(_req: Request, ctx: { params: Promise<{ file: string }> }) {
   await connection();
   const { file } = await ctx.params;
-  if (!(file in FILES)) return new Response("Not found", { status: 404 });
+  if (!Object.hasOwn(FILES, file)) return new Response("Not found", { status: 404 });
   const key = file as keyof typeof FILES;
   const csv = generateSampleData()[key];
   return new Response(csv, {
