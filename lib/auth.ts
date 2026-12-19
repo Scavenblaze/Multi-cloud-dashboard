@@ -1,4 +1,4 @@
-import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
+import { randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { cache } from "react";
 import { cookies } from "next/headers";
@@ -137,7 +137,8 @@ export async function createUser(input: { email: string; name: string; role: Rol
     name: input.name,
     role: input.role,
     passwordHash: await hashPassword(input.password),
-    sessionVersion: 1,
+    // random, so a removed account that is added again doesn't revive its old sessions
+    sessionVersion: randomInt(1, 2 ** 31),
     failedLogins: 0,
     lockedUntil: null,
     createdAt: new Date(),
