@@ -40,3 +40,17 @@ describe("parseGcp", () => {
     expect(bq?.env).toBe("prod");
   });
 });
+
+describe("parseGcp edge cases", () => {
+  const header = "usage_start_time,service.description,sku.description,cost,credits";
+  it("skips rows without a date or cost and warns", () => {
+    const r = parseGcp([header, ",Compute Engine,Core,5,", "2026-11-01T00:00:00Z,Compute Engine,Core,,"].join("\n"));
+    expect(r.records).toHaveLength(0);
+    expect(r.skipped).toBe(2);
+    expect(r.warnings).toEqual(["2 GCP rows had no usage date or cost and were skipped."]);
+  });
+  it("treats unreadable credits as none, and plain-number credits as an amount", () => {
+    const r = parseGcp([header, '2026-11-01T00:00:00Z,Compute Engine,Core,10,"[not json"', "2026-11-01T00:00:00Z,Compute Engine,Core,10,-4"].join("\n"));
+    expect(r.records.map((x) => x.cost)).toEqual([10, 6]);
+  });
+});

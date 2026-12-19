@@ -154,3 +154,10 @@ describe("rollupDaily", () => {
     expect(out[0].cost).toBe(0.3);
   });
 });
+
+describe("parseTagBlob fallback", () => {
+  it("reads key=value and key:value pairs separated by ; or ,", () => {
+    expect(parseTagBlob("team=web; env:prod,owner = ana")).toEqual({ team: "web", env: "prod", owner: "ana" });
+    expect(parseTagBlob("loose words")).toEqual({});
+  });
+});

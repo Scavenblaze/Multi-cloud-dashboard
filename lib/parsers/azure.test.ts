@@ -43,3 +43,12 @@ describe("parseAzure", () => {
     expect(disk?.category).toBe("storage");
   });
 });
+
+describe("parseAzure edge cases", () => {
+  it("skips rows without a date or cost", () => {
+    const r = parseAzure(["Date,MeterCategory,CostInBillingCurrency", ",Virtual Machines,5", "11/01/2026,Virtual Machines,"].join("\n"));
+    expect(r.records).toHaveLength(0);
+    expect(r.skipped).toBe(2);
+    expect(r.warnings[0]).toMatch(/2 Azure rows/);
+  });
+});
