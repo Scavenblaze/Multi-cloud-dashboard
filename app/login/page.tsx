@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { isDbConfigured } from "@/lib/mongodb";
 import { countUsers, getCurrentUser } from "@/lib/auth";
 import { authSecret } from "@/lib/session";
+import { safeNext } from "@/lib/nav";
 import { Notice } from "@/components/ui";
 import { SetupAdminForm, SignInForm } from "@/components/AuthForms";
 
@@ -30,7 +31,7 @@ async function Login({ searchParams }: { searchParams: SP }) {
     return <Notice tone="warn" title="Sign-in isn't configured">Set AUTH_SECRET (any random string of 32+ characters) in the Vercel project and redeploy.</Notice>;
   }
   const [user, users] = await Promise.all([getCurrentUser(), countUsers()]);
-  if (user) redirect(next && next.startsWith("/") && !next.startsWith("//") ? next : "/");
+  if (user) redirect(safeNext(next));
 
   if (users === 0) {
     return (

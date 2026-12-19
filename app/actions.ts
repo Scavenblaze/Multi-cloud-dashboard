@@ -25,6 +25,7 @@ import { PROVIDERS, type Provider } from "@/lib/types";
 import { renderEmail, sendEmail } from "@/lib/email";
 import { getSettings, parseEmails, reconvertUsd, saveSettings, type AppSettings } from "@/lib/settings";
 import { RANGE_OPTIONS } from "@/lib/queries";
+import { safeNext } from "@/lib/nav";
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
@@ -225,17 +226,6 @@ export async function saveSettingsAction(_prev: SettingsState, form: FormData): 
 }
 
 export type FormState = { ok?: string; error?: string; at?: number } | null;
-
-// Parse the way a browser would (it strips tabs and newlines, and treats `\` as `/`), then keep only same-origin paths.
-const safeNext = (raw: unknown) => {
-  const base = "http://same-origin.invalid";
-  try {
-    const url = new URL(String(raw ?? "/"), base);
-    return url.origin === base ? url.pathname + url.search + url.hash : "/";
-  } catch {
-    return "/";
-  }
-};
 
 export async function signInAction(_prev: FormState, form: FormData): Promise<FormState> {
   const error = await signIn(form.get("email"), String(form.get("password") ?? ""));
