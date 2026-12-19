@@ -68,6 +68,7 @@ export function Glyph({ name }: { name: GlyphName }) {
 }
 
 export function Delta({ change, digits = 1 }: { change: number; digits?: number }) {
+  if (Math.abs(change) * 100 < 0.5 * 10 ** -digits) return <span className="delta flat">0%</span>;
   const up = change > 0;
   return (
     <span className={`delta ${up ? "up" : "down"}`}>

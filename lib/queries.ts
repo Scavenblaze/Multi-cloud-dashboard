@@ -43,6 +43,7 @@ export interface TeamRow {
   aws: number;
   gcp: number;
   azure: number;
+  previous: number | null;
 }
 
 export async function getOverview(f: Filters) {
@@ -63,6 +64,7 @@ export async function getOverview(f: Filters) {
       byService: { _id: { provider: Provider; service: string }; cost: number; category: string }[];
       byTeam: { team: string; total: number; providers: Partial<Record<Provider, number>> }[];
       byCategory: { _id: string; cost: number }[];
+      prevByTeam: { _id: string; cost: number }[];
     }>([
       { $match: { date: { $gte: prevFrom, $lte: to }, ...providerMatch } },
       {
@@ -121,6 +123,7 @@ export async function getOverview(f: Filters) {
             { $sort: { total: -1 } },
             { $project: { _id: 0, team: "$_id", total: 1, providers: { $arrayToObject: "$providers" } } },
           ],
+          prevByTeam: [{ $match: { date: { $lt: from } } }, { $group: { _id: "$team", cost: { $sum: "$cost" } } }],
           byCategory: [
             { $match: { date: { $gte: from } } },
             { $group: { _id: "$category", cost: { $sum: "$cost" } } },
@@ -146,6 +149,7 @@ export async function getOverview(f: Filters) {
 
   const total = facets.total[0]?.cost ?? 0;
   const previousComplete = bounds.min <= prevFrom;
+  const prevTeam = new Map(facets.prevByTeam.map((t) => [t._id, t.cost]));
   return {
     from,
     to,
@@ -162,6 +166,7 @@ export async function getOverview(f: Filters) {
       aws: t.providers.aws ?? 0,
       gcp: t.providers.gcp ?? 0,
       azure: t.providers.azure ?? 0,
+      previous: previousComplete ? (prevTeam.get(t.team) ?? 0) : null,
     })),
     byCategory: facets.byCategory.map((c) => ({ category: c._id, cost: c.cost })),
   };

@@ -358,3 +358,13 @@ input:focus, select:focus { border-color: var(--accent); outline: none; box-shad
   .chip { width: 28px; height: 28px; }
   .chip svg { width: 15px; height: 15px; }
 }
+
+.grid-stretch { align-items: stretch; }
+.grid-stretch > .card { display: flex; flex-direction: column; }
+.card-fill { margin-top: 18px; padding-top: 4px; border-top: 1px solid var(--border); }
+.compact-table th { background: none; border-top: none; padding: 9px 8px 7px; }
+.compact-table td { padding: 7px 8px; }
+.compact-table th:first-child, .compact-table td:first-child { padding-left: 0; }
+.compact-table th:last-child, .compact-table td:last-child { padding-right: 0; }
+.compact-table tbody tr:hover td { background: none; }
+.delta.flat { background: var(--surface-3); color: var(--text-2); }

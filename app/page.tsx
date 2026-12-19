@@ -161,10 +161,27 @@ async function Overview({ searchParams }: { searchParams: SP }) {
           </details>
         </Card>
 
-        <div className="grid grid-2">
+        <div className="grid grid-2 grid-stretch">
           <Card title="By team" subtitle="From each resource's team tag or label" actions={<Link className="small" href="/explore?by=team">Details →</Link>}>
             <ProviderBars data={o.byTeam.map((t) => ({ label: t.team, total: t.total, aws: t.aws, gcp: t.gcp, azure: t.azure }))} labelWidth={92} />
             <div style={{ marginTop: 12 }}><ProviderLegend providers={providers} /></div>
+            <div className="card-fill">
+              <table className="compact-table">
+                <thead>
+                  <tr><th>Team</th><th className="num">Share</th><th className="num">Per day</th><th className="num">vs previous {f.days} days</th></tr>
+                </thead>
+                <tbody>
+                  {o.byTeam.map((t) => (
+                    <tr key={t.team}>
+                      <td className={t.team === "untagged" ? "muted" : undefined}>{t.team}</td>
+                      <td className="num">{pct(o.total ? t.total / o.total : 0, 1)}</td>
+                      <td className="num muted">{money(t.total / f.days)}</td>
+                      <td className="num">{t.previous == null ? <span className="faint">—</span> : t.previous ? <Delta change={t.total / t.previous - 1} /> : <span className="faint">New</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </Card>
           <Card title="Top services" subtitle="The 12 most expensive services across clouds" actions={<Link className="small" href="/explore?by=service">All services →</Link>}>
             <ProviderBars
