@@ -2,6 +2,9 @@ import { randomUUID } from "node:crypto";
 import { collections } from "./mongodb";
 import { addDays, daysInMonth, monthKey, startOfMonth } from "./dates";
 import { getBounds } from "./queries";
+import { getSettings } from "./settings";
+
+export { parseEmails } from "./settings";
 import { PROVIDER_LABEL, type BudgetDoc, type Provider } from "./types";
 
 export type BudgetStatus = "ok" | "at-risk" | "over";
@@ -27,7 +30,8 @@ export function scopeLabel(b: Pick<BudgetDoc, "scopeType" | "scopeValue">) {
 export async function evaluateBudgets(): Promise<{ evaluations: BudgetEvaluation[]; anchor: Date | null }> {
   const { budgets, costs } = await collections();
   const list = await budgets.find().sort({ createdAt: 1 }).toArray();
-  const bounds = await getBounds();
+  const [bounds, settings] = await Promise.all([getBounds(), getSettings()]);
+  const thresholds = [settings.budgetWarnAt, 1];
   if (!bounds || !list.length) return { evaluations: [], anchor: bounds?.max ?? null };
 
   const anchor = bounds.max;
@@ -57,7 +61,7 @@ export async function evaluateBudgets(): Promise<{ evaluations: BudgetEvaluation
     const mtd = rows.reduce((a, r) => a + r.mtd, 0);
     const last7 = rows.reduce((a, r) => a + r.last7, 0);
     const forecast = mtd + (last7 / 7) * remaining;
-    const crossed = b.thresholds.filter((t) => mtd >= t * b.monthlyLimit);
+    const crossed = thresholds.filter((t) => mtd >= t * b.monthlyLimit);
     const status: BudgetStatus =
       mtd >= b.monthlyLimit ? "over" : forecast >= b.monthlyLimit || crossed.length ? "at-risk" : "ok";
     return {
@@ -73,13 +77,6 @@ export async function evaluateBudgets(): Promise<{ evaluations: BudgetEvaluation
     };
   });
   return { evaluations, anchor };
-}
-
-export function parseEmails(raw: string): string[] {
-  return raw
-    .split(/[,;\s]+/)
-    .map((e) => e.trim())
-    .filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
 }
 
 export async function createBudget(input: Omit<BudgetDoc, "_id" | "createdAt"> & { _id?: string }) {

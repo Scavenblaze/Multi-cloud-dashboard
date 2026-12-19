@@ -4,7 +4,7 @@ import { useActionState, useEffect, useRef } from "react";
 import { createBudgetAction } from "@/app/actions";
 import { SubmitButton } from "./ActionButtons";
 
-export function BudgetForm({ teams }: { teams: string[] }) {
+export function BudgetForm({ teams, warnAt }: { teams: string[]; warnAt: number }) {
   const [state, action] = useActionState(createBudgetAction, null);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
@@ -46,7 +46,7 @@ export function BudgetForm({ teams }: { teams: string[] }) {
         <SubmitButton className="btn btn-primary" pendingText="Adding…">Add budget</SubmitButton>
       </div>
       {state?.error ? <p className="error-text">{state.error}</p> : null}
-      <p className="hint">You&apos;ll get an email when spending passes 80% and 100% of the limit, and once if the forecast says the month will end over it. Leave emails empty to use the default recipients from Settings.</p>
+      <p className="hint">You&apos;ll get an email when spending passes {Math.round(warnAt * 100)}% and 100% of the limit, and once if the forecast says the month will end over it. Leave emails empty to use the default recipients from Settings.</p>
     </form>
   );
 }

@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { getRecommendations, REC_LABEL, RULES, type RecType } from "@/lib/recommendations";
+import { getRecommendations, REC_LABEL, type RecType } from "@/lib/recommendations";
+import { getSettings, type AppSettings } from "@/lib/settings";
 import { fixCommand } from "@/lib/fixes";
 import { money } from "@/lib/format";
 import { Card, PageHead, PageSkeleton, Pill, ProviderName, Tile, type GlyphName } from "@/components/ui";
@@ -11,11 +12,11 @@ type SP = Promise<Record<string, string | string[] | undefined>>;
 const TYPES = Object.keys(REC_LABEL) as RecType[];
 const TILE_ICON: Record<RecType, GlyphName> = { "idle-vm": "power", "unattached-disk": "disk", oversized: "gauge" };
 
-const WHY: Record<RecType, string> = {
+const why = (RULES: AppSettings): Record<RecType, string> => ({
   "idle-vm": `Running, but averaged under ${RULES.idleAvgCpu}% CPU and never passed ${RULES.idleMaxCpu}% in 14 days.`,
   oversized: `Averaged under ${RULES.oversizedAvgCpu}% CPU and peaked under ${RULES.oversizedMaxCpu}%, so half the size would still have headroom.`,
   "unattached-disk": "Still billed every day, but not attached to any machine.",
-};
+});
 
 export default function RecommendationsPage({ searchParams }: { searchParams: SP }) {
   return (
@@ -30,7 +31,8 @@ async function Recommendations({ searchParams }: { searchParams: SP }) {
   if (guard) return <><PageHead title="Recommendations" />{guard}</>;
   const sp = await searchParams;
   const filter = TYPES.includes(sp.type as RecType) ? (sp.type as RecType) : null;
-  const { items, inventoryCount } = await getRecommendations();
+  const [{ items, inventoryCount }, settings] = await Promise.all([getRecommendations(), getSettings()]);
+  const WHY = why(settings);
   const total = items.reduce((a, r) => a + r.monthlySavings, 0);
   const of = (t: RecType) => items.filter((r) => r.type === t);
   const shown = filter ? of(filter) : items;

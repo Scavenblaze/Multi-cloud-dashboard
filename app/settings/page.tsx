@@ -3,18 +3,19 @@ import Link from "next/link";
 import { connection } from "next/server";
 import { collections, isDbConfigured } from "@/lib/mongodb";
 import { getLastAlertRun } from "@/lib/alerts";
-import { defaultRecipients, emailConfigured, fromAddress, DEFAULT_FROM } from "@/lib/email";
-import { getBounds } from "@/lib/queries";
-import { SPIKE_MIN_DELTA, SPIKE_THRESHOLD } from "@/lib/anomalies";
-import { RULES } from "@/lib/recommendations";
-import { longDate, money, pct } from "@/lib/format";
-import { Card, PageHead, PageSkeleton, Status } from "@/components/ui";
+import { emailConfigured, senderAddress, SHARED_SENDER } from "@/lib/email";
+import { getBounds, RANGE_OPTIONS } from "@/lib/queries";
+import { defaultSettings, getSavedSettings, getSettings, type AppSettings } from "@/lib/settings";
+import { longDate, money } from "@/lib/format";
+import { Card, Notice, PageHead, PageSkeleton, Status } from "@/components/ui";
 import { RunAlertsButton, TestEmailForm } from "@/components/ActionButtons";
+import { SettingsForm } from "@/components/SettingsForm";
+import { Field, NumberInput, Switch } from "@/components/SettingsFields";
 
 export default function SettingsPage() {
   return (
     <>
-      <PageHead title="Settings" description="What's connected, where alerts go, and the rules used to flag spikes and savings." />
+      <PageHead title="Settings" description="Choose who gets alerts, how sensitive spike and savings checks are, and how costs are converted and shown." />
       <Suspense fallback={<PageSkeleton />}>
         <Settings />
       </Suspense>
@@ -24,7 +25,7 @@ export default function SettingsPage() {
 
 function Row({ ok, title, label, children }: { ok: boolean | "warn" | "off"; title: string; label?: string; children: React.ReactNode }) {
   return (
-    <li style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: 12, padding: "13px 20px", borderTop: "1px solid var(--border)" }}>
+    <li className="check-row">
       <div>
         <div className="strong">{title}</div>
         <div className="small muted" style={{ marginTop: 2 }}>{children}</div>
@@ -34,26 +35,151 @@ function Row({ ok, title, label, children }: { ok: boolean | "warn" | "off"; tit
   );
 }
 
+const pct = (n: number) => Math.round(n * 1000) / 10;
+
 async function Settings() {
   await connection();
   const db = isDbConfigured();
-  const [bounds, records, lastRun] = db
-    ? await Promise.all([getBounds(), collections().then((c) => c.costs.estimatedDocumentCount()), getLastAlertRun()])
-    : [null, 0, null];
+  if (!db) {
+    return (
+      <Notice tone="warn" title="Connect a database to change settings">
+        Settings are stored in MongoDB. Set MONGODB_URI in Vercel, then come back here.
+      </Notice>
+    );
+  }
+  const [bounds, records, lastRun, s, saved] = await Promise.all([
+    getBounds(),
+    collections().then((c) => c.costs.estimatedDocumentCount()),
+    getLastAlertRun(),
+    getSettings(),
+    getSavedSettings(),
+  ]);
+  const d = defaultSettings();
   const email = emailConfigured();
-  const recipients = defaultRecipients();
-  const usingSharedSender = fromAddress() === DEFAULT_FROM;
   const auth = Boolean(process.env.DASHBOARD_PASSWORD);
+  const form = (fields: (keyof AppSettings)[]) => ({
+    fields,
+    version: JSON.stringify(fields.map((k) => s[k])),
+    customized: fields.some((k) => k in saved),
+  });
 
   return (
     <div className="stack">
-      <Card flush title="Setup checklist">
-        <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          <Row ok={db && Boolean(bounds)} title="Billing data">
-            {!db ? "MONGODB_URI is not set." : bounds ? <>{records.toLocaleString()} daily cost records, {longDate(bounds.min)} to {longDate(bounds.max)}. <Link href="/import">Import more</Link></> : <>Database connected, but nothing imported yet. <Link href="/import">Import data</Link></>}
+      <Card title="Email alerts" subtitle="Spike and budget alerts go out as one email after each daily check" actions={<RunAlertsButton />}>
+        {!email ? (
+          <div style={{ marginBottom: 18 }}>
+            <Notice tone="warn" title="Email isn't connected">
+              Add RESEND_API_KEY to the Vercel project to send emails. You can still set recipients now.
+            </Notice>
+          </div>
+        ) : null}
+        <SettingsForm {...form(["alertsEnabled", "recipients", "senderName"])}>
+          <Switch name="alertsEnabled" checked={s.alertsEnabled} label="Send alert emails" description="Turn off to pause emails. Alerts are still detected and listed on Budgets & alerts." />
+          <div className="settings-grid">
+            <Field label="Send alerts to" hint="Comma-separated. Budgets with their own emails use those instead.">
+              <input name="recipients" defaultValue={s.recipients.join(", ")} placeholder="you@company.com, finance@company.com" />
+            </Field>
+            <Field label="Sender name" hint={<>Emails come from <span className="mono">{s.senderName} &lt;{senderAddress()}&gt;</span></>}>
+              <input name="senderName" defaultValue={s.senderName} maxLength={60} required />
+            </Field>
+          </div>
+        </SettingsForm>
+        {email && senderAddress() === SHARED_SENDER ? (
+          <p className="hint">Resend&apos;s shared sender only delivers to your own Resend account address. To email anyone else, verify a domain in Resend and set ALERT_EMAIL_FROM.</p>
+        ) : null}
+        {email ? (
+          <div className="settings-sub">
+            <TestEmailForm placeholder={s.recipients[0] ?? "you@example.com"} />
+          </div>
+        ) : null}
+      </Card>
+
+      <div className="grid grid-2">
+        <Card title="Spike detection" subtitle="When a day counts as a spike">
+          <SettingsForm {...form(["spikeThreshold", "spikeMinDelta"])}>
+            <div className="settings-grid">
+              <Field label="Above the 7-day average by" hint={`Default ${pct(d.spikeThreshold)}%`}>
+                <NumberInput name="spikeThreshold" value={pct(s.spikeThreshold)} min={5} max={1000} step="any" suffix="%" />
+              </Field>
+              <Field label="And at least" hint={`Default ${money(d.spikeMinDelta)}. Ignores small jumps.`}>
+                <NumberInput name="spikeMinDelta" value={s.spikeMinDelta} min={0} max={10000000} step="any" prefix="₹" />
+              </Field>
+            </div>
+          </SettingsForm>
+        </Card>
+
+        <Card title="Budgets" subtitle="When to warn before a budget runs out">
+          <SettingsForm {...form(["budgetWarnAt"])}>
+            <Field label="Early warning at" hint={`Default ${pct(d.budgetWarnAt)}%. You're also emailed at 100% and when the forecast goes over.`}>
+              <NumberInput name="budgetWarnAt" value={pct(s.budgetWarnAt)} min={10} max={99} suffix="% of the limit" />
+            </Field>
+          </SettingsForm>
+        </Card>
+      </div>
+
+      <Card title="Savings rules" subtitle="What counts as an idle or oversized machine, based on 14 days of CPU use">
+        <SettingsForm {...form(["idleAvgCpu", "idleMaxCpu", "oversizedAvgCpu", "oversizedMaxCpu", "oversizedMinVcpus"])}>
+          <div className="settings-grid settings-grid-rules">
+            <div className="rule-group">
+              <h3>Idle VM</h3>
+              <Field label="Average CPU under" hint={`Default ${d.idleAvgCpu}%`}>
+                <NumberInput name="idleAvgCpu" value={s.idleAvgCpu} min={0} max={100} step="any" suffix="%" />
+              </Field>
+              <Field label="Peak CPU under" hint={`Default ${d.idleMaxCpu}%`}>
+                <NumberInput name="idleMaxCpu" value={s.idleMaxCpu} min={0} max={100} step="any" suffix="%" />
+              </Field>
+            </div>
+            <div className="rule-group">
+              <h3>Oversized VM</h3>
+              <Field label="Average CPU under" hint={`Default ${d.oversizedAvgCpu}%`}>
+                <NumberInput name="oversizedAvgCpu" value={s.oversizedAvgCpu} min={0} max={100} step="any" suffix="%" />
+              </Field>
+              <Field label="Peak CPU under" hint={`Default ${d.oversizedMaxCpu}%`}>
+                <NumberInput name="oversizedMaxCpu" value={s.oversizedMaxCpu} min={0} max={100} step="any" suffix="%" />
+              </Field>
+              <Field label="With at least" hint={`Default ${d.oversizedMinVcpus}. Smaller machines can't be halved usefully.`}>
+                <NumberInput name="oversizedMinVcpus" value={s.oversizedMinVcpus} min={1} max={512} suffix="vCPUs" />
+              </Field>
+            </div>
+          </div>
+        </SettingsForm>
+        <p className="hint">Unattached disks are always flagged. Teams come from the <code>team</code> tag or label on each resource.</p>
+      </Card>
+
+      <div className="grid grid-2">
+        <Card title="Currency" subtitle="Costs are stored and shown in Indian rupees">
+          <SettingsForm {...form(["usdInrRate"])}>
+            <Field label="1 US dollar equals" hint={`Default ₹${d.usdInrRate}. Used when importing USD billing exports.`}>
+              <NumberInput name="usdInrRate" value={s.usdInrRate} min={1} max={1000} step="any" prefix="₹" />
+            </Field>
+            <label className="check">
+              <input type="checkbox" name="reconvert" />
+              Also re-convert data that&apos;s already imported
+            </label>
+          </SettingsForm>
+        </Card>
+
+        <Card title="Display" subtitle="How pages open">
+          <SettingsForm {...form(["defaultDays"])}>
+            <Field label="Default period" hint="Used on Overview and Explore costs when no period is picked.">
+              <select name="defaultDays" defaultValue={String(s.defaultDays)}>
+                {RANGE_OPTIONS.map((n) => (
+                  <option key={n} value={n}>Last {n} days</option>
+                ))}
+              </select>
+            </Field>
+          </SettingsForm>
+          <p className="hint">Light or dark mode is picked at the bottom of the sidebar and saved in this browser.</p>
+        </Card>
+      </div>
+
+      <Card flush title="Connections" subtitle="Set in Vercel environment variables">
+        <ul className="check-list">
+          <Row ok={Boolean(bounds)} title="Billing data">
+            {bounds ? <>{records.toLocaleString("en-IN")} daily cost records, {longDate(bounds.min)} to {longDate(bounds.max)}. <Link href="/import">Import more</Link></> : <>Database connected, but nothing imported yet. <Link href="/import">Import data</Link></>}
           </Row>
-          <Row ok={email && recipients.length ? true : email ? "warn" : false} title="Email alerts">
-            {!email ? "Add the Resend integration (or RESEND_API_KEY) to the Vercel project." : recipients.length ? `Sending through Resend to ${recipients.join(", ")}.` : "Resend is connected, but ALERT_EMAIL_TO is empty, so spike alerts have no recipient."}
+          <Row ok={email} title="Email (Resend)">
+            {email ? `Connected. Sending from ${senderAddress()}.` : "Add RESEND_API_KEY to the Vercel project."}
           </Row>
           <Row ok={Boolean(process.env.CRON_SECRET)} title="Daily checks">
             Runs every day at 08:00 UTC.{" "}
@@ -65,44 +191,6 @@ async function Settings() {
           </Row>
         </ul>
       </Card>
-
-      <div className="grid grid-2">
-        <Card title="Email alerts" subtitle="Who gets told about spikes and budget warnings" actions={<RunAlertsButton />}>
-          <dl className="kv">
-            <dt>Status</dt>
-            <dd>{email ? <Status tone="ok">Connected to Resend</Status> : <Status tone="warn">Off</Status>}</dd>
-            <dt>Sent from</dt>
-            <dd>{fromAddress()}</dd>
-            <dt>Default recipients</dt>
-            <dd>{recipients.length ? recipients.join(", ") : <span className="faint">None (ALERT_EMAIL_TO)</span>}</dd>
-            <dt>What triggers an email</dt>
-            <dd>A spike in the latest 3 days of data, a budget passing 80% or 100%, or a forecast over budget</dd>
-          </dl>
-          {email && usingSharedSender ? (
-            <p className="hint">Using Resend&apos;s shared sender, which only delivers to your own Resend account address. Verify a domain in Resend and set ALERT_EMAIL_FROM to email anyone.</p>
-          ) : null}
-          {email ? (
-            <div style={{ marginTop: 18, paddingTop: 16, borderTop: "1px solid var(--border)" }}>
-              <TestEmailForm placeholder={recipients[0] ?? "you@example.com"} />
-            </div>
-          ) : null}
-        </Card>
-
-        <Card title="Detection rules" subtitle="Change these with environment variables in Vercel">
-          <dl className="kv">
-            <dt>Spike</dt>
-            <dd>More than {pct(SPIKE_THRESHOLD)} above the previous 7-day average and at least {money(SPIKE_MIN_DELTA)} more <span className="faint">(SPIKE_THRESHOLD, SPIKE_MIN_DELTA)</span></dd>
-            <dt>Idle VM</dt>
-            <dd>Average CPU under {RULES.idleAvgCpu}% and peak under {RULES.idleMaxCpu}% over 14 days</dd>
-            <dt>Oversized VM</dt>
-            <dd>Average CPU under {RULES.oversizedAvgCpu}%, peak under {RULES.oversizedMaxCpu}%, {RULES.oversizedMinVcpus}+ vCPUs</dd>
-            <dt>Unattached disk</dt>
-            <dd>Billed but not attached to any machine</dd>
-            <dt>Team</dt>
-            <dd>Read from the <code>team</code> tag or label (TEAM_TAG_KEYS)</dd>
-          </dl>
-        </Card>
-      </div>
     </div>
   );
 }

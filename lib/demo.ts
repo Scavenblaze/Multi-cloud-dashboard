@@ -4,7 +4,7 @@ import { generateSampleData } from "./sample";
 import { createBudget } from "./budgets";
 import { addDays, daysInMonth } from "./dates";
 import { getBounds } from "./queries";
-import { defaultRecipients } from "./email";
+import { getSettings } from "./settings";
 import type { ImportDoc, Provider } from "./types";
 
 export async function loadSampleData(): Promise<ImportDoc[]> {
@@ -36,7 +36,7 @@ async function seedSampleBudgets() {
   const runRate = (pred: (r: (typeof rows)[number]) => boolean) =>
     (rows.filter(pred).reduce((a, r) => a + r.cost, 0) / 30) * daysInMonth(bounds.max);
   const round = (n: number) => Math.max(10000, Math.round(n / 10000) * 10000);
-  const emails = defaultRecipients();
+  const settings = await getSettings();
   const specs = [
     { _id: "sample-total", name: "Company cloud spend", scopeType: "total" as const, scopeValue: null, monthlyLimit: round(runRate(() => true) * 1.15) },
     { _id: "sample-aws", name: "AWS", scopeType: "provider" as const, scopeValue: "aws", monthlyLimit: round(runRate((r) => r._id.provider === "aws") * 1.08) },
@@ -44,7 +44,7 @@ async function seedSampleBudgets() {
     { _id: "sample-azure", name: "Azure", scopeType: "provider" as const, scopeValue: "azure", monthlyLimit: round(runRate((r) => r._id.provider === "azure") * 1.25) },
     { _id: "sample-data-eng", name: "Data engineering", scopeType: "team" as const, scopeValue: "data-eng", monthlyLimit: round(runRate((r) => r._id.team === "data-eng") * 0.9) },
   ];
-  for (const s of specs) await createBudget({ ...s, thresholds: [0.8, 1], emails });
+  for (const s of specs) await createBudget({ ...s, thresholds: [settings.budgetWarnAt, 1], emails: [] });
 }
 
 export async function clearAllData() {

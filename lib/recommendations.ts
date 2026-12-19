@@ -1,15 +1,8 @@
 import { collections } from "./mongodb";
 import { addDays } from "./dates";
 import { getBounds } from "./queries";
+import { getSettings } from "./settings";
 import type { Provider } from "./types";
-
-export const RULES = {
-  idleAvgCpu: Number(process.env.IDLE_AVG_CPU ?? 5),
-  idleMaxCpu: Number(process.env.IDLE_MAX_CPU ?? 15),
-  oversizedAvgCpu: Number(process.env.OVERSIZED_AVG_CPU ?? 20),
-  oversizedMaxCpu: Number(process.env.OVERSIZED_MAX_CPU ?? 50),
-  oversizedMinVcpus: 4,
-};
 
 export type RecType = "idle-vm" | "unattached-disk" | "oversized";
 export const REC_LABEL: Record<RecType, string> = {
@@ -60,7 +53,7 @@ export function downsize(provider: Provider, size: string): string | null {
 
 // Savings come from each resource's billed run rate over the last 30 days, not list prices.
 export async function getRecommendations(): Promise<{ items: Recommendation[]; inventoryCount: number }> {
-  const bounds = await getBounds();
+  const [bounds, RULES] = await Promise.all([getBounds(), getSettings()]);
   const { resources } = await collections();
   const inventoryCount = await resources.countDocuments();
   if (!inventoryCount) return { items: [], inventoryCount };

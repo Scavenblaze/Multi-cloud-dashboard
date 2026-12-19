@@ -1,8 +1,9 @@
 import { collections } from "./mongodb";
 import { addDays, ymd } from "./dates";
-import { detectSpikes, SPIKE_THRESHOLD, type Spike } from "./anomalies";
+import { detectSpikes, type Spike } from "./anomalies";
 import { evaluateBudgets } from "./budgets";
-import { defaultRecipients, renderEmail, sendEmail } from "./email";
+import { renderEmail, sendEmail } from "./email";
+import { getSettings } from "./settings";
 import { longDate, pct, money } from "./format";
 import { getBounds } from "./queries";
 import { PROVIDER_LABEL, prettyKey, type AlertDoc, type Provider } from "./types";
@@ -38,7 +39,8 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
   if (!bounds) return { checkedThrough: null, spikesFound: 0, newAlerts: 0, emails: [] };
   const anchor = bounds.max;
   const { alerts } = await collections();
-  const fallback = defaultRecipients();
+  const settings = await getSettings();
+  const fallback = settings.recipients;
   const pending: PendingAlert[] = [];
 
   const spikes = await detectSpikes({ from: addDays(anchor, -(LOOKBACK_DAYS - 1)), to: anchor });
@@ -47,7 +49,7 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
       _id: `spike:${s.scope}:${s.key}:${ymd(s.day)}`,
       kind: "spike",
       subject: `${spikeName(s)} spiked ${pct(s.pctAbove)} on ${longDate(s.day)}`,
-      detail: `${money(s.cost)} vs ${money(s.avg7)} 7-day average (+${money(s.delta)}). Threshold: ${pct(SPIKE_THRESHOLD)} above average.`,
+      detail: `${money(s.cost)} vs ${money(s.avg7)} 7-day average (+${money(s.delta)}). Threshold: ${pct(settings.spikeThreshold)} above average.`,
       recipients: fallback,
     });
   }
@@ -96,7 +98,9 @@ export async function runAlertChecks(): Promise<AlertRunResult> {
       intro: `Based on billing data through ${longDate(anchor)}.`,
       items: items.map((i) => ({ title: i.subject, detail: i.detail, tone: i.kind === "spike" ? "bad" : "warn" })),
     });
-    const result = await sendEmail({ to, subject, html, text });
+    const result = settings.alertsEnabled
+      ? await sendEmail({ to, subject, html, text })
+      : { status: "skipped" as const, error: "Email alerts are paused in Settings." };
     emails.push({ to, status: result.status, error: result.error, alerts: items.length });
     for (const i of items) docs.push({ ...i, status: result.status, error: result.error, createdAt: new Date() });
   }

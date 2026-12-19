@@ -3,9 +3,11 @@
 import { refresh } from "next/cache";
 import { loadSampleData, clearAllData } from "@/lib/demo";
 import { runAlertChecks, type AlertRunResult } from "@/lib/alerts";
-import { createBudget, deleteBudget, parseEmails } from "@/lib/budgets";
+import { createBudget, deleteBudget } from "@/lib/budgets";
 import { PROVIDERS, type Provider } from "@/lib/types";
-import { defaultRecipients, renderEmail, sendEmail } from "@/lib/email";
+import { renderEmail, sendEmail } from "@/lib/email";
+import { getSettings, parseEmails, reconvertUsd, saveSettings, type AppSettings } from "@/lib/settings";
+import { RANGE_OPTIONS } from "@/lib/queries";
 
 export async function loadSampleAction() {
   await loadSampleData();
@@ -50,7 +52,7 @@ export async function createBudgetAction(_prev: BudgetFormState, form: FormData)
     scopeValue = scope.slice(5).trim().toLowerCase();
     if (!scopeValue) return { error: "Pick a team." };
   }
-  await createBudget({ name, scopeType, scopeValue, monthlyLimit: limit, thresholds: [0.8, 1], emails });
+  await createBudget({ name, scopeType, scopeValue, monthlyLimit: limit, thresholds: [(await getSettings()).budgetWarnAt, 1], emails });
   refresh();
   return { ok: true };
 }
@@ -65,8 +67,8 @@ export type TestEmailState = { ok?: string; error?: string } | null;
 
 export async function sendTestEmailAction(_prev: TestEmailState, form: FormData): Promise<TestEmailState> {
   const typed = parseEmails(String(form.get("to") ?? ""));
-  const to = typed.length ? typed : defaultRecipients();
-  if (!to.length) return { error: "Enter an address, or set ALERT_EMAIL_TO." };
+  const to = typed.length ? typed : (await getSettings()).recipients;
+  if (!to.length) return { error: "Enter an address, or add default recipients above." };
   const { html, text } = renderEmail({
     heading: "Test alert from Cloud Costs",
     intro: "Email alerts are working. Spike and budget alerts will arrive like this.",
@@ -74,4 +76,110 @@ export async function sendTestEmailAction(_prev: TestEmailState, form: FormData)
   });
   const res = await sendEmail({ to, subject: "[Cloud cost alert] Test email", html, text });
   return res.status === "sent" ? { ok: `Sent to ${to.join(", ")}` } : { error: res.error ?? "Not sent." };
+}
+
+export type SettingsState = { ok?: string; error?: string; at?: number } | null;
+
+const SETTING_KEYS = new Set<keyof AppSettings>([
+  "alertsEnabled",
+  "recipients",
+  "senderName",
+  "spikeThreshold",
+  "spikeMinDelta",
+  "budgetWarnAt",
+  "idleAvgCpu",
+  "idleMaxCpu",
+  "oversizedAvgCpu",
+  "oversizedMaxCpu",
+  "oversizedMinVcpus",
+  "usdInrRate",
+  "defaultDays",
+]);
+
+export async function saveSettingsAction(_prev: SettingsState, form: FormData): Promise<SettingsState> {
+  const fields = String(form.get("_fields") ?? "")
+    .split(",")
+    .filter((k): k is keyof AppSettings => SETTING_KEYS.has(k as keyof AppSettings));
+  if (!fields.length) return { error: "Nothing to save." };
+
+  if (form.get("_intent") === "reset") {
+    await saveSettings({}, fields);
+    refresh();
+    return { ok: "Back to defaults.", at: Date.now() };
+  }
+
+  const patch: Partial<AppSettings> = {};
+  const num = (k: string, label: string, min: number, max: number, scale = 1) => {
+    const raw = String(form.get(k) ?? "").trim();
+    const n = Number(raw);
+    if (!raw || !Number.isFinite(n) || n < min || n > max) throw new Error(`${label} must be between ${min} and ${max}.`);
+    return n / scale;
+  };
+
+  try {
+    for (const k of fields) {
+      switch (k) {
+        case "alertsEnabled":
+          patch.alertsEnabled = form.get("alertsEnabled") === "on";
+          break;
+        case "recipients": {
+          const raw = String(form.get("recipients") ?? "");
+          const tokens = raw.split(/[,;\s]+/).filter(Boolean);
+          const valid = parseEmails(raw);
+          if (valid.length !== tokens.length) throw new Error(`Not an email address: ${tokens.find((t) => !valid.includes(t))}`);
+          patch.recipients = valid;
+          break;
+        }
+        case "senderName": {
+          const name = String(form.get("senderName") ?? "").replace(/[<>"\r\n]/g, "").trim();
+          if (!name || name.length > 60) throw new Error("Sender name must be 1 to 60 characters.");
+          patch.senderName = name;
+          break;
+        }
+        case "spikeThreshold":
+          patch.spikeThreshold = num(k, "Spike threshold", 5, 1000, 100);
+          break;
+        case "spikeMinDelta":
+          patch.spikeMinDelta = num(k, "Minimum increase", 0, 10_000_000);
+          break;
+        case "budgetWarnAt":
+          patch.budgetWarnAt = num(k, "Early warning", 10, 99, 100);
+          break;
+        case "idleAvgCpu":
+        case "idleMaxCpu":
+        case "oversizedAvgCpu":
+        case "oversizedMaxCpu":
+          patch[k] = num(k, "CPU limits", 0, 100);
+          break;
+        case "oversizedMinVcpus":
+          patch.oversizedMinVcpus = Math.round(num(k, "Minimum vCPUs", 1, 512));
+          break;
+        case "usdInrRate":
+          patch.usdInrRate = num(k, "Exchange rate", 1, 1000);
+          break;
+        case "defaultDays": {
+          const d = Number(form.get("defaultDays"));
+          if (!(RANGE_OPTIONS as readonly number[]).includes(d)) throw new Error("Pick one of the listed periods.");
+          patch.defaultDays = d;
+          break;
+        }
+      }
+    }
+  } catch (err) {
+    return { error: err instanceof Error ? err.message : String(err) };
+  }
+
+  if (patch.idleAvgCpu != null && patch.idleMaxCpu != null && patch.idleAvgCpu > patch.idleMaxCpu)
+    return { error: "For idle VMs, the average CPU limit can't be above the peak limit." };
+  if (patch.oversizedAvgCpu != null && patch.oversizedMaxCpu != null && patch.oversizedAvgCpu > patch.oversizedMaxCpu)
+    return { error: "For oversized VMs, the average CPU limit can't be above the peak limit." };
+
+  await saveSettings(patch);
+  let ok = "Saved.";
+  if (patch.usdInrRate != null && form.get("reconvert") === "on") {
+    const n = await reconvertUsd(patch.usdInrRate);
+    ok = `Saved. Re-converted ${n.toLocaleString("en-IN")} existing record${n === 1 ? "" : "s"} at ₹${patch.usdInrRate}.`;
+  }
+  refresh();
+  return { ok, at: Date.now() };
 }

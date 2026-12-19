@@ -14,7 +14,7 @@ Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel wit
 | **Recommendations** | Idle / oversized VMs and unattached disks, ranked by monthly savings, each with the CLI command that fixes it |
 | **Budgets & alerts** | Budgets per cloud, team or company with forecasts, and the alert history |
 | **Import data** | CSV upload with format detection, where to find each cloud's export, sample data, import history |
-| **Settings** | Setup checklist, email alert configuration with a test email, and the detection rules |
+| **Settings** | Alert recipients, sender name and a pause switch; spike, budget and savings thresholds; the dollar-to-rupee rate (optionally re-applied to existing data); the default period; a test email; and connection status |
 
 ## Deploy to Vercel
 
@@ -37,14 +37,17 @@ To set it up by hand instead: import the repo in Vercel, add the environment var
 | `MONGODB_DB` | no | Database name (default `cloud_costs`) |
 | `CRON_SECRET` | yes in production | Protects `/api/cron/daily`; Vercel Cron sends it automatically |
 | `RESEND_API_KEY` | for email | Alerts are sent through [Resend](https://resend.com). The Resend integration in the Vercel Marketplace sets it |
-| `ALERT_EMAIL_TO` | for email | Default recipients (spike alerts, and budgets with no emails of their own) |
+| `ALERT_EMAIL_TO` | no | Starting value for the alert recipients, which you can change in Settings |
 | `ALERT_EMAIL_FROM` | no | Defaults to Resend's shared `onboarding@resend.dev`, which only delivers to your own Resend account address. Use an address on a domain verified in Resend to email anyone |
 | `APP_URL` | no | Link back to the dashboard in alert emails |
 | `DASHBOARD_PASSWORD`, `DASHBOARD_USER` | no | HTTP Basic auth for the whole app (user defaults to `admin`) |
-| `SPIKE_THRESHOLD` / `SPIKE_MIN_DELTA` | no | Default `0.4` (40%) and `₹2000` minimum increase |
-| `USD_INR_RATE` | no | Rupees per US dollar used when importing USD exports. Default `88`. Any other currency needs `<CODE>_INR_RATE`, e.g. `EUR_INR_RATE` |
+| `SPIKE_THRESHOLD` / `SPIKE_MIN_DELTA` | no | Starting values: `0.4` (40%) and a `₹2000` minimum increase |
+| `IDLE_AVG_CPU`, `IDLE_MAX_CPU`, `OVERSIZED_AVG_CPU`, `OVERSIZED_MAX_CPU` | no | Starting CPU limits for savings rules: `5`, `15`, `20`, `50` |
+| `USD_INR_RATE` | no | Starting rupees-per-dollar rate for USD exports (`88`). Any other currency needs `<CODE>_INR_RATE`, e.g. `EUR_INR_RATE` |
 | `ALERT_LOOKBACK_DAYS` | no | Only alert on spikes in the latest N days of data (default 3) |
 | `TEAM_TAG_KEYS` | no | Tag/label keys read as the team (default `team,owner-team,owner_team,cost-center,costcenter`) |
+
+Anything changed on the Settings page is saved in MongoDB (`meta` collection, `_id: "settings"`) and overrides the variables above. **Reset to defaults** goes back to them.
 
 Without email settings, everything still works: alerts are detected, logged on the Budgets page and marked "not sent". They are sent on the next check once email is set up, if they are still current. **Settings → Send test email** confirms delivery.
 

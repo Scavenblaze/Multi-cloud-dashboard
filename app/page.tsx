@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { getMonthToDate, getOverview, parseFilters } from "@/lib/queries";
+import { getSettings } from "@/lib/settings";
 import { getAttention } from "@/lib/attention";
 import { spikeName } from "@/lib/alerts";
 import { REC_LABEL } from "@/lib/recommendations";
@@ -33,7 +34,8 @@ interface AttentionItem {
 async function Overview({ searchParams }: { searchParams: SP }) {
   const guard = await dataGuard();
   if (guard) return <><PageHead title="Overview" />{guard}</>;
-  const f = parseFilters(await searchParams);
+  const { defaultDays } = await getSettings();
+  const f = parseFilters(await searchParams, defaultDays);
   const [o, mtd, att] = await Promise.all([getOverview(f), getMonthToDate(f.provider), getAttention()]);
   if (!o || !mtd || !att) return null;
   const providers = f.provider ? [f.provider] : PROVIDERS;
@@ -88,7 +90,7 @@ async function Overview({ searchParams }: { searchParams: SP }) {
         title="Overview"
         description={`What ${f.provider ? PROVIDER_LABEL[f.provider] : "AWS, Google Cloud and Azure"} cost you from ${longDate(o.from)} to ${longDate(o.to)}. Billing data usually lags a day.`}
       >
-        <FilterBar base="/" filters={f} />
+        <FilterBar base="/" filters={f} defaultDays={defaultDays} />
       </PageHead>
 
       <div className="tiles">

@@ -2,9 +2,8 @@ import type { Document } from "mongodb";
 import { collections } from "./mongodb";
 import { addDays, ymd } from "./dates";
 import { getBounds } from "./queries";
+import { getSettings } from "./settings";
 
-export const SPIKE_THRESHOLD = Number(process.env.SPIKE_THRESHOLD ?? 0.4);
-export const SPIKE_MIN_DELTA = Number(process.env.SPIKE_MIN_DELTA ?? 2000);
 const MIN_WINDOW_DAYS = 5;
 
 export type SpikeScope = "total" | "provider" | "team" | "service";
@@ -66,25 +65,25 @@ function dailyWithBaseline(scope: SpikeScope): Document[] {
   ];
 }
 
-function spikeMatch(): Document {
+function spikeMatch(spikeThreshold: number, spikeMinDelta: number): Document {
   return {
     $match: {
       n7: { $gte: MIN_WINDOW_DAYS },
-      pctAbove: { $gt: SPIKE_THRESHOLD },
-      delta: { $gte: SPIKE_MIN_DELTA },
+      pctAbove: { $gt: spikeThreshold },
+      delta: { $gte: spikeMinDelta },
     },
   };
 }
 
 export async function detectSpikes(opts: { from: Date; to: Date; scopes?: SpikeScope[] }): Promise<Spike[]> {
   const scopes = opts.scopes ?? (["total", "provider", "team", "service"] as SpikeScope[]);
-  const { costs } = await collections();
+  const [{ costs }, { spikeThreshold, spikeMinDelta }] = await Promise.all([collections(), getSettings()]);
   const facet: Record<string, Document[]> = {};
   for (const s of scopes) {
     facet[s] = [
       ...dailyWithBaseline(s),
       { $match: { day: { $gte: opts.from, $lte: opts.to } } },
-      spikeMatch(),
+      spikeMatch(spikeThreshold, spikeMinDelta),
       { $project: { n7: 0 } },
     ];
   }
@@ -119,7 +118,7 @@ export async function getSpikeDrivers(days: Date[], top = 3) {
 }
 
 export async function getScopeSeries(scope: SpikeScope, key: string, days: number): Promise<SeriesPoint[]> {
-  const bounds = await getBounds();
+  const [bounds, { spikeThreshold, spikeMinDelta }] = await Promise.all([getBounds(), getSettings()]);
   if (!bounds) return [];
   const { costs } = await collections();
   const to = bounds.max;
@@ -141,8 +140,8 @@ export async function getScopeSeries(scope: SpikeScope, key: string, days: numbe
       day: ymd(d),
       cost: r?.cost ?? 0,
       avg7: ok ? r!.avg7 : null,
-      threshold: ok ? r!.avg7! * (1 + SPIKE_THRESHOLD) : null,
-      spike: Boolean(ok && r!.pctAbove! > SPIKE_THRESHOLD && r!.delta >= SPIKE_MIN_DELTA),
+      threshold: ok ? r!.avg7! * (1 + spikeThreshold) : null,
+      spike: Boolean(ok && r!.pctAbove! > spikeThreshold && r!.delta >= spikeMinDelta),
     });
   }
   return out;

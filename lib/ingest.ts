@@ -9,6 +9,7 @@ import { parseInventory } from "./parsers/inventory";
 import { detectKind, type ExportKind } from "./parsers/detect";
 import type { CostRecord, ImportDoc, ResourceDoc } from "./types";
 import { CURRENCY, inrRate } from "./currency";
+import { getSettings } from "./settings";
 
 const PARSERS: Record<"aws" | "gcp" | "azure", (t: string) => ParseResult> = {
   aws: parseAws,
@@ -55,10 +56,11 @@ export async function importCsv(text: string, filename: string, forcedKind?: Exp
   const parsed = PARSERS[kind](text);
   const daily = rollupDaily(parsed.records);
   const warnings = [...parsed.warnings];
+  const { usdInrRate } = await getSettings();
   const converted = new Map<string, number>();
   const missing = new Set<string>();
   for (const r of daily) {
-    const rate = inrRate(r.currency);
+    const rate = inrRate(r.currency, usdInrRate);
     if (rate == null) {
       missing.add(r.currency);
       continue;

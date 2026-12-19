@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
-import { detectSpikes, getScopeKeys, getScopeSeries, getSpikeDrivers, SCOPE_LABEL, SPIKE_MIN_DELTA, SPIKE_THRESHOLD, type SpikeScope } from "@/lib/anomalies";
+import { detectSpikes, getScopeKeys, getScopeSeries, getSpikeDrivers, SCOPE_LABEL, type SpikeScope } from "@/lib/anomalies";
+import { getSettings } from "@/lib/settings";
 import { spikeName } from "@/lib/alerts";
 import { getBounds, parseFilters } from "@/lib/queries";
 import { addDays, ymd } from "@/lib/dates";
@@ -42,7 +43,7 @@ async function Anomalies({ searchParams }: { searchParams: SP }) {
   const bounds = (await getBounds())!;
   const from = addDays(bounds.max, -(f.days - 1));
 
-  const [series, spikes] = await Promise.all([getScopeSeries(scope, key, f.days), detectSpikes({ from, to: bounds.max })]);
+  const [series, spikes, { spikeThreshold, spikeMinDelta }] = await Promise.all([getScopeSeries(scope, key, f.days), detectSpikes({ from, to: bounds.max }), getSettings()]);
   const drivers = await getSpikeDrivers([...new Set(spikes.map((s) => s.day.getTime()))].map((t) => new Date(t)));
   const link = (s: SpikeScope, k?: string) => {
     const p = new URLSearchParams({ scope: s });
@@ -56,7 +57,7 @@ async function Anomalies({ searchParams }: { searchParams: SP }) {
     <>
       <PageHead
         title="Spikes"
-        description={`A day counts as a spike when it costs more than ${pct(SPIKE_THRESHOLD)} above the average of the 7 days before it, and at least ${money(SPIKE_MIN_DELTA)} more.`}
+        description={`A day counts as a spike when it costs more than ${pct(spikeThreshold)} above the average of the 7 days before it, and at least ${money(spikeMinDelta)} more. You can change both in Settings.`}
       >
         <FilterBar base="/anomalies" filters={{ ...f, provider: null }} extra={{ scope, key: scope === "total" ? undefined : key }} showProvider={false} defaultDays={90} />
       </PageHead>
@@ -84,7 +85,7 @@ async function Anomalies({ searchParams }: { searchParams: SP }) {
             <div className="legend">
               <span><span className="line-key" style={{ borderColor: "var(--accent)" }} />Daily cost</span>
               <span><span className="line-key" style={{ borderColor: "var(--text-2)", borderTopStyle: "dashed" }} />7-day average</span>
-              <span><span className="line-key" style={{ borderColor: "var(--critical)", borderTopStyle: "dotted" }} />Spike line (+{pct(SPIKE_THRESHOLD)})</span>
+              <span><span className="line-key" style={{ borderColor: "var(--critical)", borderTopStyle: "dotted" }} />Spike line (+{pct(spikeThreshold)})</span>
             </div>
           </div>
           <SpikeChart data={series} />

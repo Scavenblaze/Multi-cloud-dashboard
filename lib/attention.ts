@@ -5,13 +5,14 @@ import { evaluateBudgets } from "./budgets";
 import { getRecommendations } from "./recommendations";
 import { emailConfigured } from "./email";
 import { getBounds } from "./queries";
+import { getSettings } from "./settings";
 
 export async function getAttention() {
   const bounds = await getBounds();
   if (!bounds) return null;
   const { costs } = await collections();
   const since = addDays(bounds.max, -29);
-  const [spikes, { evaluations }, recs, [tagRow]] = await Promise.all([
+  const [spikes, { evaluations }, recs, [tagRow], settings] = await Promise.all([
     detectSpikes({ from: addDays(bounds.max, -6), to: bounds.max, scopes: ["total", "provider", "team"] }),
     evaluateBudgets(),
     getRecommendations(),
@@ -27,6 +28,7 @@ export async function getAttention() {
         },
       ])
       .toArray(),
+    getSettings(),
   ]);
   return {
     dataThrough: bounds.max,
@@ -36,6 +38,6 @@ export async function getAttention() {
     savings: recs.items.reduce((a, r) => a + r.monthlySavings, 0),
     untaggedShare: tagRow?.total ? tagRow.untagged / tagRow.total : 0,
     untagged: tagRow?.untagged ?? 0,
-    emailOn: emailConfigured(),
+    emailOn: emailConfigured() && settings.alertsEnabled,
   };
 }

@@ -9,10 +9,10 @@ export interface Filters {
 
 export const RANGE_OPTIONS = [7, 30, 60, 90] as const;
 
-export function parseFilters(sp: Record<string, string | string[] | undefined>): Filters {
+export function parseFilters(sp: Record<string, string | string[] | undefined>, defaultDays = 30): Filters {
   const days = Number(sp.days);
   const provider = typeof sp.provider === "string" && (PROVIDERS as string[]).includes(sp.provider) ? (sp.provider as Provider) : null;
-  return { days: (RANGE_OPTIONS as readonly number[]).includes(days) ? days : 30, provider };
+  return { days: (RANGE_OPTIONS as readonly number[]).includes(days) ? days : defaultDays, provider };
 }
 
 // Ranges anchor to the latest billed day rather than today, because exports lag.

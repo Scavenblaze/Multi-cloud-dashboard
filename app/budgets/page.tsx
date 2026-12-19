@@ -2,7 +2,8 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { evaluateBudgets, type BudgetEvaluation } from "@/lib/budgets";
 import { getAlertHistory } from "@/lib/alerts";
-import { emailConfigured, defaultRecipients } from "@/lib/email";
+import { emailConfigured } from "@/lib/email";
+import { getSettings } from "@/lib/settings";
 import { collections } from "@/lib/mongodb";
 import { longDate, pct, money } from "@/lib/format";
 import { Card, Icon, Notice, PageHead, PageSkeleton, Pill, Status } from "@/components/ui";
@@ -76,12 +77,13 @@ function BudgetCard({ e, recipients }: { e: BudgetEvaluation; recipients: string
 async function Budgets() {
   const guard = await dataGuard();
   if (guard) return <><PageHead title="Budgets & alerts" />{guard}</>;
-  const [{ evaluations, anchor }, history, teams] = await Promise.all([
+  const [{ evaluations, anchor }, history, teams, settings] = await Promise.all([
     evaluateBudgets(),
     getAlertHistory(),
     collections().then((c) => c.costs.distinct("team")),
+    getSettings(),
   ]);
-  const recipients = defaultRecipients();
+  const recipients = settings.recipients;
 
   return (
     <>
@@ -93,6 +95,11 @@ async function Budgets() {
       </PageHead>
 
       <div className="stack">
+        {emailConfigured() && !settings.alertsEnabled ? (
+          <Notice tone="info" title="Email alerts are paused" action={<Link className="btn btn-sm" href="/settings">Resume</Link>}>
+            Alerts are still detected and listed below, but nobody is emailed until you turn them back on in Settings.
+          </Notice>
+        ) : null}
         {!emailConfigured() ? (
           <Notice tone="warn" title="Email alerts are off" action={<Link className="btn btn-sm" href="/settings">Set up email</Link>}>
             Alerts are still detected and listed below, but nobody is emailed.
@@ -118,7 +125,7 @@ async function Budgets() {
         )}
 
         <Card title="Add a budget">
-          <BudgetForm teams={teams.filter((t) => t !== "untagged").sort()} />
+          <BudgetForm teams={teams.filter((t) => t !== "untagged").sort()} warnAt={settings.budgetWarnAt} />
         </Card>
 
         <Card flush title="Alert history" subtitle="Each spike or budget warning is emailed once. Anything that couldn't be sent is retried on the next check.">
