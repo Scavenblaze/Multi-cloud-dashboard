@@ -52,3 +52,31 @@ describe("parseAzure edge cases", () => {
     expect(r.warnings[0]).toMatch(/2 Azure rows/);
   });
 });
+
+describe("parseAzure with only the required columns", () => {
+  it("fills in defaults for everything optional", () => {
+    const { records, skipped } = parseAzure("Date,CostInBillingCurrency\n2026-11-01,3\n");
+    expect(skipped).toBe(0);
+    expect(records).toEqual([
+      expect.objectContaining({
+        provider: "azure",
+        cost: 3,
+        service: "Other",
+        category: "other",
+        sku: "",
+        accountId: "unknown",
+        accountName: null,
+        resourceId: null,
+        region: "global",
+        team: "untagged",
+        currency: "USD",
+        tags: {},
+      }),
+    ]);
+  });
+
+  it("keeps an unmapped meter category as the service name", () => {
+    const { records } = parseAzure("Date,CostInBillingCurrency,MeterCategory\n2026-11-01,3,Quantum Widgets\n");
+    expect(records[0]).toMatchObject({ service: "Quantum Widgets", serviceRaw: "Quantum Widgets" });
+  });
+});

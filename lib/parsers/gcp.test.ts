@@ -54,3 +54,32 @@ describe("parseGcp edge cases", () => {
     expect(r.records.map((x) => x.cost)).toEqual([10, 6]);
   });
 });
+
+describe("parseGcp with unusual input", () => {
+  it("fills in defaults when optional columns are missing", () => {
+    const { records } = parseGcp("usage_start_time,cost\n2026-11-01,4\n");
+    expect(records).toEqual([
+      expect.objectContaining({
+        provider: "gcp",
+        cost: 4,
+        listCost: 4,
+        service: "Other",
+        accountId: "no-project",
+        accountName: null,
+        resourceId: null,
+        region: "global",
+        team: "untagged",
+        tags: {},
+      }),
+    ]);
+  });
+
+  it("ignores credits it can't read", () => {
+    const text = csv([
+      ["usage_start_time", "cost", "credits"],
+      ["2026-11-01", "10", "[not json"],
+      ["2026-11-02", "10", ""],
+    ]);
+    expect(parseGcp(text).records.map((r) => r.cost)).toEqual([10, 10]);
+  });
+});

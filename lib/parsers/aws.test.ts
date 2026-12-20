@@ -75,3 +75,32 @@ describe("parseAws (CUR 2.0)", () => {
     expect(records[0].date.toISOString().slice(0, 10)).toBe("2025-02-01");
   });
 });
+
+describe("parseAws with only the required columns", () => {
+  it("fills in defaults for everything optional", () => {
+    const { records, skipped } = parseAws("lineItem/UsageStartDate,lineItem/UnblendedCost\n2026-11-01T00:00:00Z,1.5\n");
+    expect(skipped).toBe(0);
+    expect(records).toEqual([
+      expect.objectContaining({
+        provider: "aws",
+        cost: 1.5,
+        service: "Other",
+        serviceRaw: "",
+        category: "other",
+        accountId: "unknown",
+        accountName: null,
+        resourceId: null,
+        region: "global",
+        team: "untagged",
+        env: null,
+        currency: "USD",
+        tags: {},
+      }),
+    ]);
+  });
+
+  it("names an unmapped service after its product code when there's no product name", () => {
+    const { records } = parseAws("lineItem/UsageStartDate,lineItem/UnblendedCost,lineItem/ProductCode\n2026-11-01,2,AmazonNewThing\n");
+    expect(records[0]).toMatchObject({ service: "AmazonNewThing", serviceRaw: "AmazonNewThing" });
+  });
+});

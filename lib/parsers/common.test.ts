@@ -4,6 +4,7 @@ import {
   envFromTags,
   getter,
   num,
+  parseCsv,
   type ParsedRecord,
   parseTagBlob,
   rollupDaily,
@@ -55,6 +56,19 @@ describe("parseTagBlob", () => {
   });
   it("returns an empty object for empty input", () => {
     expect(parseTagBlob("")).toEqual({});
+  });
+  it("skips array entries without a key and turns values into text", () => {
+    expect(parseTagBlob('[{"key":"team","value":"ml"},{"value":"orphan"},null,{"key":"tier"},{"key":"n","value":3}]')).toEqual({ team: "ml", tier: "", n: "3" });
+    expect(parseTagBlob('{"cpu":4,"spot":true}')).toEqual({ cpu: "4", spot: "true" });
+  });
+});
+
+describe("parseCsv", () => {
+  it("trims headers and drops blank lines", () => {
+    expect(parseCsv(" a , b \n1,2\n\n  \n3,4\n")).toEqual({ headers: ["a", "b"], rows: [{ a: "1", b: "2" }, { a: "3", b: "4" }] });
+  });
+  it("handles an empty file", () => {
+    expect(parseCsv("")).toEqual({ headers: [], rows: [] });
   });
 });
 
