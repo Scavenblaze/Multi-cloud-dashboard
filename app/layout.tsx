@@ -1,10 +1,8 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Suspense } from "react";
 import { Geist, Geist_Mono } from "next/font/google";
 import { connection } from "next/server";
-import { Nav, type NavCounts } from "@/components/Nav";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { Navigation, NavShell, TopbarAccount, type NavCounts } from "@/components/Nav";
 import { THEME_SCRIPT } from "@/lib/theme";
 import { isDbConfigured } from "@/lib/mongodb";
 import { getAttention } from "@/lib/attention";
@@ -43,7 +41,15 @@ async function NavWithCounts() {
       }
     } catch {}
   }
-  return <Nav counts={counts} user={user} canSignIn={canSignIn} />;
+  return <Navigation counts={counts} user={user} canSignIn={canSignIn} />;
+}
+
+// The phone top bar's avatar or Sign in. getCurrentUser is cached per request, so this shares NavWithCounts' lookup.
+async function AccountCorner() {
+  await connection();
+  if (!isDbConfigured()) return null;
+  const user = await getCurrentUser().catch(() => undefined); // undefined: the database couldn't be reached
+  return user === undefined ? null : <TopbarAccount user={user} canSignIn />;
 }
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -53,26 +59,18 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
       <body>
-        <div className="shell">
-          <aside className="sidebar">
-            <Link className="brand" href="/">
-              <span className="brand-mark" aria-hidden>
-                <span style={{ height: 10, background: "var(--aws)" }} />
-                <span style={{ height: 18, background: "var(--gcp)" }} />
-                <span style={{ height: 14, background: "var(--azure)" }} />
-              </span>
-              <span className="brand-text">
-                Cloud Costs
-                <span className="brand-sub">AWS · Google Cloud · Azure</span>
-              </span>
-            </Link>
-            <Suspense fallback={<Nav counts={null} user={null} canSignIn={false} />}>
-              <NavWithCounts />
+        <NavShell
+          account={
+            <Suspense fallback={<span className="topbar-btn" aria-hidden />}>
+              <AccountCorner />
             </Suspense>
-            <ThemeToggle />
-          </aside>
+          }
+        >
+          <Suspense fallback={<Navigation counts={null} user={null} canSignIn={false} />}>
+            <NavWithCounts />
+          </Suspense>
           <main className="main">{children}</main>
-        </div>
+        </NavShell>
       </body>
     </html>
   );
