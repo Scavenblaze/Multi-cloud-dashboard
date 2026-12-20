@@ -50,9 +50,9 @@ To set it up by hand instead: import the repo in Vercel, add the environment var
 
 ### Accounts
 
-There are two roles. **Admins** can change settings, import or delete data, manage budgets, run alert checks and add or remove people. **Users** can view every page and change their own password. Every action that changes data checks for an admin on the server, not just in the UI.
+There are two roles. **Admins** can change settings, import or delete data, manage budgets, run alert checks and add, reset or remove users. **Users** can view every page and change their own password. Every action that changes data checks for an admin on the server, not just in the UI.
 
-The first admin is created at `/login` with `SETUP_CODE`. After that, admins add people under **Settings → Accounts**. Passwords are hashed with scrypt; sessions are HMAC-signed cookies that last 7 days, and changing a password signs that account out everywhere. Eight wrong passwords in a row lock an account for 15 minutes.
+The first admin is created at `/login` with `SETUP_CODE` and becomes the **owner**. Only the owner can add, promote, demote, reset or remove admins, and nobody can demote, reset or remove the owner from the app, so a second admin (or someone who steals one) can't lock the owner or other admins out. The owner changes their own password under **Settings → Your account**. Admins add people under **Settings → Accounts**. Passwords are hashed with scrypt; sessions are HMAC-signed cookies that last 7 days, and changing a password signs that account out everywhere. Eight wrong passwords in a row lock an account for 15 minutes.
 
 **Locked out of the admin account?** After wrong passwords, just wait 15 minutes. If someone changed your password, demoted you or deleted your account, run this from the project folder with the live database's connection string (MongoDB Atlas → your cluster → Connect → Drivers):
 
@@ -60,7 +60,7 @@ The first admin is created at `/login` with `SETUP_CODE`. After that, admins add
 MONGODB_URI='mongodb+srv://…' npm run reset-admin -- you@example.com
 ```
 
-It sets a new random password (printed once), unlocks the account, makes it an admin and signs it out everywhere, or re-creates it if it was deleted. Add `MONGODB_DB=…` if you changed the database name. Then sign in, change the password and remove any account you don't recognise. To sign everyone out at once instead, replace `AUTH_SECRET` in Vercel and redeploy.
+It sets a new random password (printed once), unlocks the account, makes it an admin and the owner and signs it out everywhere, or re-creates it if it was deleted. Add `MONGODB_DB=…` if you changed the database name. Then sign in, change the password and remove any account you don't recognise. To sign everyone out at once instead, replace `AUTH_SECRET` in Vercel and redeploy.
 
 **Settings → Access → Require sign-in** decides whether signed-out visitors can view the dashboard. When it's off, anyone with the link can look but not change anything. When it's on, `proxy.ts` sends everyone without a session to `/login`, and API routes return 401. The cron route always uses `CRON_SECRET` instead.
 

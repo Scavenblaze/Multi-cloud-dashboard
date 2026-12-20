@@ -13,7 +13,7 @@ async function main() {
   console.log(`Database: ${host}, ${process.env.MONGODB_DB || "cloud_costs"}`);
   const password = randomBytes(12).toString("base64url");
   const result = await restoreAdmin(email, password);
-  console.log(`${result === "created" ? "Re-created" : "Reset"} ${email.trim().toLowerCase()} as an admin, unlocked and signed out everywhere.`);
+  console.log(`${result === "created" ? "Re-created" : "Reset"} ${email.trim().toLowerCase()} as the owner, unlocked and signed out everywhere.`);
   console.log(`New password: ${password}`);
   console.log("Sign in, change it under Settings → Your account, and remove any account you don't recognise.");
 }
