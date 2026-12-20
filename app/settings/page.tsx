@@ -13,6 +13,7 @@ import { RunAlertsButton, TestEmailForm } from "@/components/ActionButtons";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Field, NumberInput, Switch } from "@/components/SettingsFields";
 import { AccountList, AddAccountForm, ChangePasswordForm } from "@/components/AccountForms";
+import { ScrollToHash } from "@/components/ScrollToHash";
 import { getCurrentUser, getOwnerEmail, listUsers } from "@/lib/auth";
 import { authSecret } from "@/lib/session";
 
@@ -115,8 +116,9 @@ async function Settings() {
       ) : null}
 
       {me ? (
-        <Card title="Your account" subtitle={`${me.name} · ${me.email} · ${me.role === "admin" ? "Admin" : "User"}`}>
+        <Card id="your-account" title="Your account" subtitle={`${me.name} · ${me.email} · ${me.role === "admin" ? "Admin" : "User"}`}>
           <ChangePasswordForm />
+          <ScrollToHash id="your-account" />
         </Card>
       ) : null}
 

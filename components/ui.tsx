@@ -117,9 +117,9 @@ export function Tile({
   );
 }
 
-export function Card({ title, subtitle, actions, flush, children }: { title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; flush?: boolean; children: ReactNode }) {
+export function Card({ id, title, subtitle, actions, flush, children }: { id?: string; title?: ReactNode; subtitle?: ReactNode; actions?: ReactNode; flush?: boolean; children: ReactNode }) {
   return (
-    <section className={`card${flush ? " card-flush" : ""}`}>
+    <section id={id} className={`card${flush ? " card-flush" : ""}`}>
       {title || actions ? (
         <div className="card-head">
           <div>
