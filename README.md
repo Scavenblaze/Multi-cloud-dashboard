@@ -108,7 +108,7 @@ Date ranges are anchored to the **latest day in the data**, not today, because b
 
 ### Alerts
 
-`/api/cron/daily` runs at 08:00 UTC through Vercel Schedules (see [vercel.json](vercel.json); on the Hobby plan a run can start up to 15 minutes late). It detects spikes in the latest 3 days of data and budget crossings, skips anything already notified (the dedupe key is the `_id` in the `alerts` collection), and sends one digest email per recipient list. Failed sends are retried on the next run. Run it any time with **Run alert checks now** on the Budgets page.
+`/api/cron/daily` runs at 08:00 UTC through Vercel Schedules (see [vercel.json](vercel.json); on the Hobby plan a run can start up to 15 minutes late). It detects spikes in the latest 3 days of data and budget crossings, skips anything already notified (the dedupe key is the `_id` in the `alerts` collection), and sends one digest email per recipient list. Failed sends are retried on the next run. Run it any time with **Check for alerts now** on the Budgets or Settings page.
 
 ### Limits
 
