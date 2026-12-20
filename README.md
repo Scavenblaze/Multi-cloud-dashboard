@@ -2,7 +2,7 @@
 
 AWS, Google Cloud and Azure spend in one place. It imports each provider's billing export (CSV), normalizes them into one MongoDB schema, and uses aggregation pipelines to show cost by **provider, service, team tag and day**. It flags **cost spikes** (any day more than 40% above its trailing 7-day average), sends **budget and spike alerts by email**, and **recommends cuts** (idle VMs, unattached disks, oversized instances).
 
-Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel with a daily Vercel Cron job.
+Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel with a daily Vercel Schedules job.
 
 **Live demo:** https://multi-cloud-dashboard-murex.vercel.app (sample data)
 
@@ -35,7 +35,7 @@ To set it up by hand instead: import the repo in Vercel, add the environment var
 | --- | --- | --- |
 | `MONGODB_URI` | yes | MongoDB connection string |
 | `MONGODB_DB` | no | Database name (default `cloud_costs`) |
-| `CRON_SECRET` | yes in production | Protects `/api/cron/daily`; Vercel Cron sends it automatically |
+| `CRON_SECRET` | yes in production | Protects `/api/cron/daily`; Vercel sends it with each scheduled run |
 | `RESEND_API_KEY` | for email | Alerts are sent through [Resend](https://resend.com). The Resend integration in the Vercel Marketplace sets it |
 | `ALERT_EMAIL_TO` | no | Starting value for the alert recipients, which you can change in Settings |
 | `ALERT_EMAIL_FROM` | no | Defaults to Resend's shared `onboarding@resend.dev`, which only delivers to your own Resend account address. Use an address on a domain verified in Resend to email anyone |
@@ -70,7 +70,7 @@ npm run seed      # load 90 days of sample data (or use the button in the app)
 npm run dev       # http://localhost:3000
 ```
 
-Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv file.csv.gz ...` imports exports of any size directly, gzipped or not. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets. `npm test` runs the Vitest suite, and `npm run test:coverage` adds a coverage report. The database tests use a throwaway database on the MongoDB at `MONGODB_TEST_URI` (default `mongodb://127.0.0.1:27017`, which the Docker command above provides). CI runs the suite against a MongoDB service on every push and pull request.
+Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv file.csv.gz ...` imports exports of any size directly, gzipped or not. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets. `npm test` runs the Vitest suite, and `npm run test:coverage` adds a coverage report. The database tests use a throwaway database on the MongoDB at `MONGODB_TEST_URI` (default `mongodb://127.0.0.1:27017`, which the Docker command above provides). `npm run test:e2e` builds the app and runs the Playwright browser tests on desktop, tablet and mobile viewports (run `npx playwright install chromium` once first). CI runs both suites against a MongoDB service on every push and pull request, and scans for committed secrets. See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and handling secrets.
 
 ## How it works
 
@@ -108,7 +108,7 @@ Date ranges are anchored to the **latest day in the data**, not today, because b
 
 ### Alerts
 
-`/api/cron/daily` runs at 08:00 UTC (see [vercel.json](vercel.json)). It detects spikes in the latest 3 days of data and budget crossings, skips anything already notified (the dedupe key is the `_id` in the `alerts` collection), and sends one digest email per recipient list. Failed sends are retried on the next run. Run it any time with **Run alert checks now** on the Budgets page.
+`/api/cron/daily` runs at 08:00 UTC through Vercel Schedules (see [vercel.json](vercel.json); on the Hobby plan a run can start up to 15 minutes late). It detects spikes in the latest 3 days of data and budget crossings, skips anything already notified (the dedupe key is the `_id` in the `alerts` collection), and sends one digest email per recipient list. Failed sends are retried on the next run. Run it any time with **Run alert checks now** on the Budgets page.
 
 ### Limits
 
