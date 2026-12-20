@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { connection } from "next/server";
 import { collections, isDbConfigured } from "@/lib/mongodb";
-import { getLastAlertRun } from "@/lib/alerts";
+import { getLastAlertRun, getLastDailyUpdate } from "@/lib/alerts";
 import { emailConfigured, senderAddress, SHARED_SENDER } from "@/lib/email";
 import { getBounds, RANGE_OPTIONS } from "@/lib/queries";
 import { defaultSettings, getSavedSettings, getSettings, type AppSettings } from "@/lib/settings";
@@ -52,10 +52,11 @@ async function Settings() {
       </Notice>
     );
   }
-  const [bounds, records, lastRun, s, saved, me] = await Promise.all([
+  const [bounds, records, lastRun, lastDaily, s, saved, me] = await Promise.all([
     getBounds(),
     collections().then((c) => c.costs.estimatedDocumentCount()),
     getLastAlertRun(),
+    getLastDailyUpdate(),
     getSettings(),
     getSavedSettings(),
     getCurrentUser(),
@@ -122,7 +123,7 @@ async function Settings() {
         </Card>
       ) : null}
 
-      <Card title="Email alerts" subtitle="Spike and budget alerts go out as one email after each daily check" actions={isAdmin ? <RunAlertsButton /> : undefined}>
+      <Card title="Email alerts" subtitle="Every day you get one update email, with any new spike and budget alerts first" actions={isAdmin ? <RunAlertsButton /> : undefined}>
         {!email ? (
           <div style={{ marginBottom: 18 }}>
             <Notice tone="warn" title="Email isn't connected">
@@ -243,8 +244,9 @@ async function Settings() {
             {email ? `Connected. Sending from ${senderAddress()}.` : "Add RESEND_API_KEY to the Vercel project."}
           </Row>
           <Row ok={Boolean(process.env.CRON_SECRET)} title="Daily checks">
-            Runs every day at 08:00 UTC.{" "}
+            Runs every day at 08:00 UTC and emails the daily update.{" "}
             {lastRun ? `Last run ${longDate(lastRun.at)} at ${lastRun.at.toISOString().slice(11, 16)} UTC: ${lastRun.result.newAlerts} new alert${lastRun.result.newAlerts === 1 ? "" : "s"}.` : "Hasn't run yet."}
+            {lastDaily ? ` Last daily update emailed ${longDate(lastDaily)} at ${lastDaily.toISOString().slice(11, 16)} UTC.` : ""}
             {process.env.CRON_SECRET ? "" : " Set CRON_SECRET so only Vercel can trigger it."}
           </Row>
           <Row ok={Boolean(authSecret())} title="Accounts and sign-in">
