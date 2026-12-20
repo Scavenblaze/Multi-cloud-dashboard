@@ -138,3 +138,37 @@ describe("proxy", () => {
     expect(redirectTarget(await proxy(request("/budgets", token)))).toMatch(/^\/login/);
   });
 });
+
+describe("proxy rate limits", () => {
+  const post = (path: string, headers: Record<string, string>) => new NextRequest(`http://localhost${path}`, { method: "POST", headers });
+
+  it("allows 10 sign-in posts a minute per IP, then answers 429 with Retry-After", async () => {
+    const proxy = await loadProxy();
+    const ip = { "x-forwarded-for": "203.0.113.5, 10.0.0.1" };
+    for (let i = 0; i < 10; i++) expect((await proxy(post("/login", ip))).status).not.toBe(429);
+    const blocked = await proxy(post("/login", ip));
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get("retry-after"))).toBeGreaterThan(0);
+    // keyed on the first forwarded address, so another client (or a GET) isn't affected
+    expect((await proxy(post("/login", { "x-forwarded-for": "203.0.113.6, 10.0.0.1" }))).status).not.toBe(429);
+    expect(passes(await proxy(request("/login")))).toBe(true);
+  });
+
+  it("falls back to x-real-ip, and limits uploads at 30 a minute", async () => {
+    const proxy = await loadProxy();
+    const ip = { "x-real-ip": "198.51.100.9" };
+    for (let i = 0; i < 30; i++) expect((await proxy(post("/api/import", ip))).status).not.toBe(429);
+    expect((await proxy(post("/api/import", ip))).status).toBe(429);
+    expect((await proxy(post("/api/import", { "x-real-ip": "198.51.100.10" }))).status).not.toBe(429);
+  });
+
+  it("starts counting again after the minute is up", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const proxy = await loadProxy();
+    const ip = { "x-forwarded-for": "203.0.113.7" };
+    for (let i = 0; i < 11; i++) await proxy(post("/login", ip));
+    expect((await proxy(post("/login", ip))).status).toBe(429);
+    vi.advanceTimersByTime(60_001);
+    expect((await proxy(post("/login", ip))).status).not.toBe(429);
+  });
+});

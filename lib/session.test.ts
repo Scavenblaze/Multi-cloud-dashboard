@@ -13,6 +13,17 @@ describe("authSecret", () => {
     vi.stubEnv("AUTH_SECRET", "x".repeat(32));
     expect(authSecret()).toBe("x".repeat(32));
   });
+  it("warns once when AUTH_SECRET is under 32 characters, but still uses it", async () => {
+    vi.resetModules();
+    const fresh = await import("./session");
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("AUTH_SECRET", "y".repeat(20));
+    expect(fresh.authSecret()).toBe("y".repeat(20));
+    expect(fresh.authSecret()).toBe("y".repeat(20));
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toMatch(/32 characters/);
+    warn.mockRestore();
+  });
   it("falls back to a dev secret outside production", () => {
     vi.stubEnv("AUTH_SECRET", "short");
     expect(authSecret()).toMatch(/dev-only/);
