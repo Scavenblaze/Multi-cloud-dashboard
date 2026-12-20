@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { defineConfig, devices } from "@playwright/test";
 
 // All three profiles are Chromium-based so `npx playwright install chromium` is enough.
@@ -7,6 +8,8 @@ const baseURL = `http://127.0.0.1:${PORT}`;
 // The app and the seed step must share one database.
 const MONGODB_URI = process.env.MONGODB_TEST_URI ?? "mongodb://127.0.0.1:27017";
 const MONGODB_DB = process.env.E2E_DB ?? "cc_e2e";
+// Sign-in needs AUTH_SECRET. A fresh random one per run, so no secret lives in the repo.
+const AUTH_SECRET = process.env.E2E_AUTH_SECRET ?? randomBytes(32).toString("hex");
 
 export default defineConfig({
   testDir: "./e2e",
@@ -17,9 +20,11 @@ export default defineConfig({
   reporter: process.env.CI ? [["github"], ["list"]] : "list",
   use: { baseURL, trace: "on-first-retry" },
   projects: [
-    { name: "desktop", use: { ...devices["Desktop Chrome"] } },
-    { name: "tablet", use: { ...devices["Galaxy Tab S4"] } },
-    { name: "mobile", use: { ...devices["Pixel 5"] } },
+    // Signs the test accounts in once and saves their sessions (see e2e/accounts.ts).
+    { name: "setup", testMatch: /auth\.setup\.ts/ },
+    { name: "desktop", use: { ...devices["Desktop Chrome"] }, dependencies: ["setup"] },
+    { name: "tablet", use: { ...devices["Galaxy Tab S4"] }, dependencies: ["setup"] },
+    { name: "mobile", use: { ...devices["Pixel 5"] }, dependencies: ["setup"] },
   ],
   // Build once, then serve the production app against the test database.
   webServer: {
@@ -27,6 +32,6 @@ export default defineConfig({
     url: baseURL,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
-    env: { MONGODB_URI, MONGODB_DB },
+    env: { MONGODB_URI, MONGODB_DB, AUTH_SECRET },
   },
 });
