@@ -44,8 +44,6 @@ next-env.d.ts
 # generated sample exports (npm run sample:generate)
 /sample-data/*.csv
 
-# local code walkthrough, kept out of version control
-flow.md
 
 # playwright e2e
 /test-results
