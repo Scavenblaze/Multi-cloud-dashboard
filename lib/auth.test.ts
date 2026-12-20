@@ -18,6 +18,7 @@ import {
   normalizeEmail,
   requireAdmin,
   requireUser,
+  restoreAdmin,
   setPassword,
   setRole,
   signIn,
@@ -187,6 +188,40 @@ describe("createFirstAdmin", () => {
     );
     expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
     expect(await countUsers()).toBe(1);
+  });
+});
+
+describe("restoreAdmin", () => {
+  it("unlocks, promotes and re-passwords an account, signing it out everywhere", async () => {
+    await addUser("boss@example.com", "admin");
+    await signIn("boss@example.com", PASSWORD);
+    const oldCookie = cookieJar.get(SESSION_COOKIE)!;
+    await addUser("intruder@example.com", "admin");
+    await setRole("boss@example.com", "user");
+    const { users } = await collections();
+    await users.updateOne({ _id: "boss@example.com" }, { $set: { failedLogins: 9, lockedUntil: new Date(Date.now() + 3600_000) } });
+
+    expect(await restoreAdmin(" Boss@Example.com ", "recovered-pass-1")).toBe("reset");
+    const u = (await users.findOne({ _id: "boss@example.com" }))!;
+    expect(u).toMatchObject({ role: "admin", failedLogins: 0, lockedUntil: null });
+    cookieJar.set(SESSION_COOKIE, oldCookie);
+    expect(await getCurrentUser()).toBeNull(); // old sessions are gone
+    cookieJar.clear();
+    expect(await signIn("boss@example.com", PASSWORD)).toMatch(/Wrong email or password/);
+    expect(await signIn("boss@example.com", "recovered-pass-1")).toBeNull();
+    expect((await getCurrentUser())?.role).toBe("admin");
+  });
+  it("re-creates a deleted account as an admin", async () => {
+    await addUser("intruder@example.com", "admin");
+    expect(await restoreAdmin("boss@example.com", "recovered-pass-1")).toBe("created");
+    expect(await signIn("boss@example.com", "recovered-pass-1")).toBeNull();
+    expect((await getCurrentUser())?.role).toBe("admin");
+  });
+  it("refuses a bad email or a short password, changing nothing", async () => {
+    await addUser("boss@example.com", "admin");
+    await expect(restoreAdmin("not-an-email", "recovered-pass-1")).rejects.toThrow(/valid email/);
+    await expect(restoreAdmin("boss@example.com", "short")).rejects.toThrow(/at least 10/);
+    expect(await signIn("boss@example.com", PASSWORD)).toBeNull();
   });
 });
 

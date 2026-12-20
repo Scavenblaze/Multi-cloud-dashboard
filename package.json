@@ -16,6 +16,7 @@
     "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
     "import": "tsx --env-file-if-exists=.env.local scripts/import.ts",
     "smoke": "tsx --env-file-if-exists=.env.local scripts/smoke-test.ts",
+    "reset-admin": "tsx --env-file-if-exists=.env.local scripts/reset-admin.ts",
     "setup:vercel": "bash scripts/setup-vercel.sh"
   },
   "dependencies": {

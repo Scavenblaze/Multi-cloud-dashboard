@@ -204,6 +204,23 @@ export async function changeOwnPassword(email: string, current: string, next: st
   await setPassword(email, next, true);
 }
 
+// For `npm run reset-admin`: regains admin access when you're locked out. Sets a new password, clears any lock,
+// makes the account an admin and signs it out everywhere, or re-creates it if it was deleted.
+export async function restoreAdmin(emailRaw: string, password: string): Promise<"reset" | "created"> {
+  const email = normalizeEmail(emailRaw);
+  if (!email) throw new AuthError("Enter a valid email address.");
+  const weak = checkPassword(password);
+  if (weak) throw new AuthError(weak);
+  const { users } = await collections();
+  if (!(await users.findOne({ _id: email }, { projection: { _id: 1 } }))) {
+    await createUser({ email, name: "Admin", role: "admin", password });
+    return "created";
+  }
+  await setPassword(email, password);
+  await setRole(email, "admin");
+  return "reset";
+}
+
 export async function deleteUser(email: string) {
   const { users } = await collections();
   const u = await users.findOne({ _id: email });
