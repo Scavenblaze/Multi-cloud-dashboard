@@ -2,7 +2,7 @@
 // time would shift a cost onto the wrong day for anyone not on UTC.
 
 /** Milliseconds in one day. */
-export const DAY = 86_400_000;
+const DAY = 86_400_000;
 /** `YYYY-MM-DD` for a date's UTC day. */
 export const ymd = (d: Date) => d.toISOString().slice(0, 10);
 /** `d` shifted by `n` whole UTC days (n may be negative). */

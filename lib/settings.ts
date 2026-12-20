@@ -23,11 +23,13 @@ const env = (key: string, fallback: number) => {
   return Number.isFinite(n) && process.env[key] !== "" && process.env[key] != null ? n : fallback;
 };
 
+export const isEmail = (s: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
+
 export function parseEmails(raw: string | null | undefined): string[] {
   return (raw ?? "")
     .split(/[,;\s]+/)
     .map((e) => e.trim())
-    .filter((e) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(e));
+    .filter(isEmail);
 }
 
 export function defaultSettings(): AppSettings {
@@ -71,10 +73,6 @@ export async function saveSettings(patch: Partial<AppSettings>, reset: (keyof Ap
   for (const k of reset) delete next[k];
   await meta.replaceOne({ _id: "settings" }, { at: new Date(), value: next }, { upsert: true });
   return next;
-}
-
-export async function getRecipients() {
-  return (await getSettings()).recipients;
 }
 
 /** Re-scale already-imported USD records to a new rupee rate in place; returns how many changed. */

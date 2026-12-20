@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setupTestDb } from "@/test/db.test";
 import { insertCosts } from "@/test/fixtures.test";
 import { collections } from "./mongodb";
-import { defaultSettings, getRecipients, getSavedSettings, getSettings, parseEmails, reconvertUsd, saveSettings } from "./settings";
+import { defaultSettings, getSavedSettings, getSettings, parseEmails, reconvertUsd, saveSettings } from "./settings";
 
 setupTestDb({ resetEach: true });
 afterEach(() => vi.unstubAllEnvs());
@@ -63,7 +63,7 @@ describe("saved settings", () => {
     expect(s.spikeThreshold).toBe(0.5);
     expect(s.usdInrRate).toBe(91);
     expect(s.idleAvgCpu).toBe(5);
-    expect(await getRecipients()).toEqual(["a@x.io"]);
+    expect(s.recipients).toEqual(["a@x.io"]);
   });
   it("can reset individual keys back to their defaults", async () => {
     await saveSettings({ spikeThreshold: 0.5, usdInrRate: 91 });

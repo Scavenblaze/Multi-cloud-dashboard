@@ -3,6 +3,7 @@
 import { createHash } from "node:crypto";
 import Papa from "papaparse";
 import type { Provider } from "./types";
+import { ymd } from "./dates";
 
 type Kind = "vm" | "disk" | "service";
 
@@ -215,7 +216,6 @@ function resourceId(s: Spec): string {
   return `/subscriptions/${sub}/resourceGroups/${s.group}/providers/${provider}/${s.name}`;
 }
 
-const ymd = (d: Date) => d.toISOString().slice(0, 10);
 const mdy = (d: Date) => `${String(d.getUTCMonth() + 1).padStart(2, "0")}/${String(d.getUTCDate()).padStart(2, "0")}/${d.getUTCFullYear()}`;
 const r6 = (n: number) => Math.round(n * 1e6) / 1e6;
 

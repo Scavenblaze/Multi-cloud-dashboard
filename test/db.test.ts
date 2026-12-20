@@ -3,7 +3,7 @@ import { afterAll, beforeEach } from "vitest";
 import type { MongoClient } from "mongodb";
 import { collections } from "@/lib/mongodb";
 
-export const TEST_MONGODB_URI = process.env.MONGODB_TEST_URI ?? "mongodb://127.0.0.1:27017";
+const TEST_MONGODB_URI = process.env.MONGODB_TEST_URI ?? "mongodb://127.0.0.1:27017";
 
 type MongoGlobals = { _mongoClient?: MongoClient; _mongoIndexes?: Promise<void> };
 

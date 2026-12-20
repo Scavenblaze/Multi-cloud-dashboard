@@ -4,6 +4,7 @@ import { cache } from "react";
 import { cookies } from "next/headers";
 import { collections, isDbConfigured } from "./mongodb";
 import { decodeSession, encodeSession, SESSION_COOKIE, SESSION_DAYS } from "./session";
+import { isEmail } from "./settings";
 import type { Role, UserDoc } from "./types";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -34,7 +35,7 @@ async function verifyPassword(password: string, stored: string) {
 
 export function normalizeEmail(raw: unknown) {
   const email = String(raw ?? "").trim().toLowerCase();
-  return /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : null;
+  return isEmail(email) ? email : null;
 }
 
 export function checkPassword(pw: string) {

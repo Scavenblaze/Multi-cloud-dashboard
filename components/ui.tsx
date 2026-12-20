@@ -59,7 +59,7 @@ const GLYPHS = {
 
 export type GlyphName = keyof typeof GLYPHS;
 
-export function Glyph({ name }: { name: GlyphName }) {
+function Glyph({ name }: { name: GlyphName }) {
   return (
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={GLYPHS[name]} />
@@ -166,7 +166,7 @@ export function PageSkeleton() {
   );
 }
 
-export function ProviderDot({ provider }: { provider: Provider }) {
+function ProviderDot({ provider }: { provider: Provider }) {
   return <span className="dot" style={{ background: `var(--${provider})` }} aria-hidden />;
 }
 

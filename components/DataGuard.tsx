@@ -17,7 +17,7 @@ export function SetupNeeded() {
   );
 }
 
-export function NoData({ canLoad }: { canLoad: boolean }) {
+function NoData({ canLoad }: { canLoad: boolean }) {
   return (
     <div className="card empty">
       <h2>No billing data yet</h2>

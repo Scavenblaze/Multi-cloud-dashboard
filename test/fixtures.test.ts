@@ -9,7 +9,7 @@ let seq = 0;
 
 export type CostInput = Partial<Omit<CostRecord, "date">> & { date: string | Date; cost: number };
 
-export function costRecord(input: CostInput): CostRecord {
+function costRecord(input: CostInput): CostRecord {
   const provider: Provider = input.provider ?? "aws";
   const { date, ...rest } = input;
   return {

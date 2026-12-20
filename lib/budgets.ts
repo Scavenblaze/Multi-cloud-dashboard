@@ -4,10 +4,9 @@ import { addDays, daysInMonth, monthKey, startOfMonth } from "./dates";
 import { getBounds } from "./queries";
 import { getSettings } from "./settings";
 
-export { parseEmails } from "./settings";
 import { PROVIDER_LABEL, type BudgetDoc, type Provider } from "./types";
 
-export type BudgetStatus = "ok" | "at-risk" | "over";
+type BudgetStatus = "ok" | "at-risk" | "over";
 
 export interface BudgetEvaluation {
   budget: BudgetDoc;

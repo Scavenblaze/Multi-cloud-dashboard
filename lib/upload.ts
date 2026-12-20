@@ -2,7 +2,7 @@ import { gunzipSync } from "node:zlib";
 
 export class UploadError extends Error {}
 
-export const MAX_UNPACKED_BYTES = 100 * 1024 * 1024;
+const MAX_UNPACKED_BYTES = 100 * 1024 * 1024;
 
 // Billing exports often arrive gzipped (AWS CUR always does). Files are recognised by their gzip header,
 // not their name, and the unpacked size is capped so a small upload can't expand without limit.
