@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { unstable_doesMiddlewareMatch } from "next/experimental/testing/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupTestDb } from "@/test/db.test";
 import { cookieJar } from "@/test/next-mocks.test";
@@ -136,6 +137,15 @@ describe("proxy", () => {
     expect(passes(await proxy(request("/budgets", token)))).toBe(true);
     vi.advanceTimersByTime(11_000);
     expect(redirectTarget(await proxy(request("/budgets", token)))).toMatch(/^\/login/);
+  });
+});
+
+describe("proxy matcher", () => {
+  it("runs on pages and APIs, but not on the cron job, static assets or /.well-known/", async () => {
+    const { config } = await import("./proxy");
+    const runs = (url: string) => unstable_doesMiddlewareMatch({ config, url });
+    for (const url of ["/", "/settings", "/login", "/api/import", "/api/sample/aws", "/well-known-ish"]) expect(runs(url), url).toBe(true);
+    for (const url of ["/api/cron/daily", "/.well-known/security.txt", "/_next/static/chunk.js", "/favicon.ico"]) expect(runs(url), url).toBe(false);
   });
 });
 

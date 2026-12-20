@@ -55,7 +55,7 @@ async function validSession(token: string | undefined) {
   return u?.sessionVersion === s.sv;
 }
 
-// When sign-in is required, every page and API route except /login and the cron job needs a valid session.
+// When sign-in is required, every page and API route except /login, the cron job and /.well-known/ (security.txt) needs a valid session.
 export async function proxy(req: NextRequest) {
   const limited = enforceRateLimit(req);
   if (limited) return limited;
@@ -77,5 +77,5 @@ export async function proxy(req: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/((?!api/cron|_next/static|_next/image|favicon.ico).*)"],
+  matcher: ["/((?!api/cron|_next/static|_next/image|favicon.ico|\\.well-known/).*)"],
 };
