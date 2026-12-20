@@ -1,3 +1,4 @@
+import { Collection } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearDb, setupTestDb } from "@/test/db.test";
 import { dailySeries, insertCosts } from "@/test/fixtures.test";
@@ -224,6 +225,14 @@ describe("daily update", () => {
     respondWith(200);
     expect((await runAlertChecks({ daily: true })).emails[0]).toMatchObject({ status: "sent", daily: true });
     expect(await getLastDailyUpdate()).not.toEqual(yesterday.at);
+  });
+
+  it("fails loudly on a database error instead of treating it as already sent", async () => {
+    await seed();
+    const spy = vi.spyOn(Collection.prototype, "findOneAndUpdate").mockRejectedValueOnce(Object.assign(new Error("not primary"), { code: 10107 }));
+    await expect(runAlertChecks({ daily: true })).rejects.toThrow("not primary");
+    spy.mockRestore();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("waits while emails are paused or nobody is set to receive them", async () => {

@@ -172,6 +172,13 @@ describe("proxy rate limits", () => {
     expect((await proxy(post("/api/import", { "x-real-ip": "198.51.100.10" }))).status).not.toBe(429);
   });
 
+  it("counts requests with no address header together", async () => {
+    const proxy = await loadProxy();
+    for (let i = 0; i < 10; i++) expect((await proxy(post("/login", {}))).status).not.toBe(429);
+    expect((await proxy(post("/login", {}))).status).toBe(429);
+    expect((await proxy(post("/login", { "x-real-ip": "198.51.100.11" }))).status).not.toBe(429);
+  });
+
   it("starts counting again after the minute is up", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     const proxy = await loadProxy();

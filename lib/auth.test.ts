@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { Collection } from "mongodb";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cookieJar } from "@/test/next-mocks.test";
 import { setupTestDb } from "@/test/db.test";
 import { collections } from "./mongodb";
@@ -145,6 +146,14 @@ describe("accounts", () => {
     await addUser("ana@example.com");
     await expect(addUser("ana@example.com")).rejects.toThrow(/already an account/);
     expect(await countUsers()).toBe(1);
+  });
+  it("passes other database errors on instead of calling them duplicates", async () => {
+    const spy = vi.spyOn(Collection.prototype, "insertOne").mockRejectedValueOnce(new Error("disk full"));
+    const err = await addUser("ana@example.com").catch((e: unknown) => e);
+    spy.mockRestore();
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(AuthError);
+    expect((err as Error).message).toBe("disk full");
   });
   it("lists users without password hashes", async () => {
     await addUser("ana@example.com", "admin");

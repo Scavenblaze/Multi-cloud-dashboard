@@ -1,3 +1,4 @@
+import { Collection } from "mongodb";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupTestDb } from "@/test/db.test";
 import { cookieJar, RedirectError, refreshMock } from "@/test/next-mocks.test";
@@ -408,6 +409,14 @@ describe("updateUserAction", () => {
     await signInAs("admin");
     expect(await update({ email: "nope", role: "admin" })).toMatchObject({ error: "No such account." });
   });
+
+  it("lets unexpected errors through instead of showing them in the form", async () => {
+    await signInAs("admin");
+    const spy = vi.spyOn(Collection.prototype, "deleteOne").mockRejectedValueOnce(new Error("connection reset"));
+    await expect(update({ email: "bob@example.com", _intent: "remove" })).rejects.toThrow("connection reset");
+    spy.mockRestore();
+    expect(refreshMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("owner and admins", () => {
@@ -478,6 +487,13 @@ describe("changePasswordAction", () => {
     expect(await change({ next: "short", confirm: "short" })).toEqual({ error: "Passwords need at least 10 characters." });
     expect(await change({ confirm: "something-else-1" })).toEqual({ error: "The new passwords don't match." });
     expect(await change({ current: "not-my-password" })).toEqual({ error: "Your current password is wrong." });
+  });
+
+  it("lets unexpected errors through instead of showing them in the form", async () => {
+    await signInAs("user");
+    const spy = vi.spyOn(Collection.prototype, "updateOne").mockRejectedValueOnce(new Error("connection reset"));
+    await expect(change({})).rejects.toThrow("connection reset");
+    spy.mockRestore();
   });
 
   it("changes the password and keeps this session", async () => {

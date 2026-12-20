@@ -15,6 +15,13 @@ describe("getAttention", () => {
     expect(await getAttention()).toBeNull();
   });
 
+  it("reports no untagged share when nothing was spent", async () => {
+    await insertCosts(dailySeries("2026-11-01", 10, () => 0, { provider: "aws", team: "untagged" }));
+    const a = (await getAttention())!;
+    expect(a.untaggedShare).toBe(0);
+    expect(a.untagged).toBe(0);
+  });
+
   it("composes at-risk budgets, savings, the untagged share and the email flag", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test"); // make emailConfigured() true
     // 30 flat days ending 2026-11-30: web ₹100/day (3000), untagged ₹25/day (750),

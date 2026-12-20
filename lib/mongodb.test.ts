@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { Collection } from "mongodb";
+import { describe, expect, it, vi } from "vitest";
 import { setupTestDb } from "@/test/db.test";
 import { collections, getDb, isDbConfigured, MissingDatabaseError } from "./mongodb";
 
@@ -26,6 +27,14 @@ describe("with a database", () => {
     expect(names).toEqual(expect.arrayContaining(["date,provider", "team,date", "provider,service,date", "resourceId,date"]));
     const users = await db.collection("users").indexes();
     expect(users.find((i) => i.key.firstAdmin)?.unique).toBe(true);
+  });
+
+  it("retries the index build on the next call if it failed", async () => {
+    (globalThis as { _mongoIndexes?: Promise<void> })._mongoIndexes = undefined;
+    const spy = vi.spyOn(Collection.prototype, "createIndexes").mockRejectedValueOnce(new Error("index build failed"));
+    await expect(getDb()).rejects.toThrow("index build failed");
+    spy.mockRestore();
+    await expect(getDb()).resolves.toBeDefined();
   });
 
   it("exposes every collection", async () => {

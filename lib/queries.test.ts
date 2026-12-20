@@ -126,6 +126,16 @@ describe("with two weeks of data", () => {
       expect(b.rows.map((r) => r.key)).toEqual(keys);
     });
 
+    it("over a range longer than the data, pads the sparkline with zero days and still compares the last two weeks", async () => {
+      const b = (await getBreakdown("team", { days: 30, provider: null }))!;
+      expect(b.from).toEqual(day("2026-10-16"));
+      const web = b.rows.find((r) => r.key === "web")!;
+      expect(web).toMatchObject({ cost: 1400, wow: 0 });
+      expect(web.dailyAvg).toBeCloseTo(1400 / 30);
+      expect(web.spark).toEqual([...Array(16).fill(0), ...Array(14).fill(100)]);
+      expect(b.rows.find((r) => r.key === "data")?.spark.slice(-8)).toEqual([0, 50, 50, 50, 50, 50, 50, 50]);
+    });
+
     it("filters to one provider and drops keys with no spend in the period", async () => {
       const b = (await getBreakdown("team", { days: 7, provider: "azure" }))!;
       expect(b.rows.map((r) => [r.key, r.cost])).toEqual([["untagged", 140]]);
@@ -160,5 +170,18 @@ describe("byService", () => {
     const o = (await getOverview({ days: 7, provider: null }))!;
     expect(o.byService).toHaveLength(12);
     expect(o.byService[0].service).toBe("svc-13");
+  });
+});
+
+// ₹70/day 27-30 Nov, then ₹100/day 1-3 Dec: early in a month the 7-day run rate reaches back into the last one.
+describe("early in a month", () => {
+  beforeAll(async () => {
+    await clearDb();
+    await insertCosts(dailySeries("2026-11-27", 7, (i) => (i < 4 ? 70 : 100)));
+  });
+  it("counts only this month as spent but forecasts from the last 7 days", async () => {
+    const m = (await getMonthToDate())!;
+    expect(m).toMatchObject({ monthStart: day("2026-12-01"), mtd: 300, elapsed: 3, daysInMonth: 31 });
+    expect(m.forecast).toBeCloseTo(300 + ((4 * 70 + 3 * 100) / 7) * 28);
   });
 });

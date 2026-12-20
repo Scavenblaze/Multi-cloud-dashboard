@@ -26,6 +26,7 @@ describe("scopeLabel", () => {
     expect(scopeLabel({ scopeType: "provider", scopeValue: "gcp" })).toBe("Google Cloud");
     expect(scopeLabel({ scopeType: "provider", scopeValue: "oracle" })).toBe("oracle");
     expect(scopeLabel({ scopeType: "team", scopeValue: "web" })).toBe("Team: web");
+    expect(scopeLabel({ scopeType: "provider", scopeValue: null })).toBe("");
   });
 });
 
@@ -45,6 +46,17 @@ describe("evaluateBudgets", () => {
     expect(e).toMatchObject({ scopeLabel: "All clouds", mtd: 3100, forecast: 3100 + 150 * 16, status: "ok", crossed: [], month: "2026-11" });
     expect(e.pctUsed).toBeCloseTo(0.31);
     expect(e.pctForecast).toBeCloseTo(0.55);
+  });
+
+  it("early in a month, counts only this month as spent but the last 7 days for the run rate", async () => {
+    await clearDb();
+    // ₹70/day 27-30 Nov, then ₹100/day 1-3 Dec (anchor 3 Dec, 28 days left in December).
+    await insertCosts(dailySeries("2026-11-27", 7, (i) => (i < 4 ? 70 : 100)));
+    await budget("Company", "total", null, 10_000);
+    const [e] = (await evaluateBudgets()).evaluations;
+    expect(e.month).toBe("2026-12");
+    expect(e.mtd).toBe(300);
+    expect(e.forecast).toBeCloseTo(300 + ((4 * 70 + 3 * 100) / 7) * 28);
   });
 
   it("is over once month-to-date reaches the limit", async () => {

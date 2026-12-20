@@ -47,6 +47,12 @@ describe("renderEmail", () => {
     expect(html).toContain("#dc3c3d");
     expect(text).toContain("• <b>x</b>\n  it's");
   });
+  it("colours each line by its tone", () => {
+    const tones = ["bad", "warn", "ok", "info"] as const;
+    const { html } = renderEmail({ heading: "h", intro: "i", items: tones.map((tone) => ({ tone, title: tone, detail: "" })) });
+    const borders = [...html.matchAll(/border-left:4px solid (#[0-9a-f]{6})/g)].map((m) => m[1]);
+    expect(borders).toEqual(["#dc3c3d", "#e09a00", "#0aac23", "#1b64be"]);
+  });
   it("links to the dashboard only when APP_URL is set", () => {
     const opts = { heading: "h", intro: "i", items: [] };
     expect(renderEmail(opts).html).not.toContain("Open the dashboard");
@@ -63,6 +69,17 @@ describe("sendEmail", () => {
     vi.stubGlobal("fetch", fetchMock);
     expect(await sendEmail(msg)).toEqual({ status: "skipped", error: expect.stringMatching(/RESEND_API_KEY/) });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("logs what it would have sent when Resend isn't set up", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn());
+    await sendEmail(msg);
+    await sendEmail({ ...msg, to: [] });
+    expect(log.mock.calls.map((c) => c[0])).toEqual([
+      `[alerts] email not configured; would send "${msg.subject}" to ${msg.to.join(", ")}`,
+      `[alerts] email not configured; would send "${msg.subject}" to nobody`,
+    ]);
+    log.mockRestore();
   });
   it("skips when there is nobody to send to", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test");
@@ -91,5 +108,10 @@ describe("sendEmail", () => {
     vi.stubEnv("RESEND_API_KEY", "re_test");
     vi.stubGlobal("fetch", vi.fn(async () => { throw new Error("ECONNRESET"); }));
     expect(await sendEmail(msg)).toEqual({ status: "failed", error: "ECONNRESET" });
+  });
+  it("reports failures that aren't Error objects", async () => {
+    vi.stubEnv("RESEND_API_KEY", "re_test");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw "socket hang up"; }));
+    expect(await sendEmail(msg)).toEqual({ status: "failed", error: "socket hang up" });
   });
 });
