@@ -15,10 +15,19 @@ export interface AccountRow {
   role: "admin" | "user";
   lastLogin: string;
   isYou: boolean;
+  isOwner: boolean;
 }
 
-function AccountRowForm({ a }: { a: AccountRow }) {
+/** One account. Mirrors the server's rules (assertMayChange in lib/auth.ts): nobody gets controls on the owner's row,
+ *  only the owner gets them on admin rows, and only the owner sees the role picker. Your own row is always the owner's
+ *  or an admin's, so it never has controls either. */
+function AccountRowForm({ a, viewerIsOwner }: { a: AccountRow; viewerIsOwner: boolean }) {
   const { state, pending, onSubmit } = useFormAction(updateUserAction, null);
+  const editable = !a.isOwner && (a.role === "user" || viewerIsOwner);
+  const badge = a.isOwner ? "Owner" : a.role === "admin" ? "Admin" : null;
+  let note: string | null = null;
+  if (a.isOwner) note = a.isYou ? "Change your password under Your account." : "Only the owner can change this account.";
+  else if (!editable) note = "Only the owner can change admin accounts.";
   return (
     <li className="account-row">
       <form onSubmit={onSubmit}>
@@ -26,17 +35,23 @@ function AccountRowForm({ a }: { a: AccountRow }) {
         <div className="account-row-main">
           <div style={{ minWidth: 0 }}>
             <div className="strong">
-              {a.name} {a.isYou ? <span className="pill" style={{ marginLeft: 4 }}>You</span> : null}
+              {a.name} {badge ? <span className="pill" style={{ marginLeft: 4 }}>{badge}</span> : null}
+              {a.isYou ? <span className="pill" style={{ marginLeft: 4 }}>You</span> : null}
             </div>
             <div className="small muted">{a.email} · {a.lastLogin}</div>
+            {note ? <div className="small muted">{note}</div> : null}
           </div>
-          <div className="actions">
-            <select key={`${a.role}-${state?.at ?? 0}`} name="role" defaultValue={a.role} aria-label={`Role for ${a.email}`}>
-              <option value="user">User</option>
-              <option value="admin">Admin</option>
-            </select>
-            <button className="btn btn-sm" name="_intent" value="role" disabled={pending}>Save role</button>
-            {a.isYou ? null : (
+          {editable ? (
+            <div className="actions">
+              {viewerIsOwner ? (
+                <>
+                  <select key={`${a.role}-${state?.at ?? 0}`} name="role" defaultValue={a.role} aria-label={`Role for ${a.email}`}>
+                    <option value="user">User</option>
+                    <option value="admin">Admin</option>
+                  </select>
+                  <button className="btn btn-sm" name="_intent" value="role" disabled={pending}>Save role</button>
+                </>
+              ) : null}
               <button
                 className="btn btn-sm btn-danger"
                 name="_intent"
@@ -49,10 +64,10 @@ function AccountRowForm({ a }: { a: AccountRow }) {
               >
                 Remove
               </button>
-            )}
-          </div>
+            </div>
+          ) : null}
         </div>
-        {a.isYou ? null : (
+        {editable ? (
           <details className="disclosure" style={{ marginTop: 8 }}>
             <summary>Set a new password</summary>
             <div className="actions">
@@ -60,24 +75,24 @@ function AccountRowForm({ a }: { a: AccountRow }) {
               <button className="btn btn-sm" name="_intent" value="password" disabled={pending}>Set password</button>
             </div>
           </details>
-        )}
+        ) : null}
         <div style={{ marginTop: 6 }}><Result state={state} /></div>
       </form>
     </li>
   );
 }
 
-export function AccountList({ accounts }: { accounts: AccountRow[] }) {
+export function AccountList({ accounts, viewerIsOwner }: { accounts: AccountRow[]; viewerIsOwner: boolean }) {
   return (
     <ul className="account-list">
       {accounts.map((a) => (
-        <AccountRowForm key={a.email} a={a} />
+        <AccountRowForm key={a.email} a={a} viewerIsOwner={viewerIsOwner} />
       ))}
     </ul>
   );
 }
 
-export function AddAccountForm() {
+export function AddAccountForm({ canAddAdmins }: { canAddAdmins: boolean }) {
   const { state, pending, onSubmit } = useFormAction(createUserAction, null);
   return (
     <form onSubmit={onSubmit} key={state?.ok ? state.at : "new"}>
@@ -94,7 +109,7 @@ export function AddAccountForm() {
           Role
           <select name="role" defaultValue="user">
             <option value="user">User: can view everything</option>
-            <option value="admin">Admin: can also change things</option>
+            {canAddAdmins ? <option value="admin">Admin: can also change things</option> : null}
           </select>
         </label>
         <label className="field">

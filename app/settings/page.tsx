@@ -13,7 +13,7 @@ import { RunAlertsButton, TestEmailForm } from "@/components/ActionButtons";
 import { SettingsForm } from "@/components/SettingsForm";
 import { Field, NumberInput, Switch } from "@/components/SettingsFields";
 import { AccountList, AddAccountForm, ChangePasswordForm } from "@/components/AccountForms";
-import { getCurrentUser, listUsers } from "@/lib/auth";
+import { getCurrentUser, getOwnerEmail, listUsers } from "@/lib/auth";
 import { authSecret } from "@/lib/session";
 
 export default function SettingsPage() {
@@ -60,7 +60,8 @@ async function Settings() {
     getCurrentUser(),
   ]);
   const isAdmin = me?.role === "admin";
-  const accounts = isAdmin ? await listUsers() : [];
+  const [accounts, owner] = isAdmin ? await Promise.all([listUsers(), getOwnerEmail()]) : [[], null];
+  const viewerIsOwner = isAdmin && owner === me?.email;
   const readOnly = !isAdmin;
   const d = defaultSettings();
   const email = emailConfigured();
@@ -92,7 +93,7 @@ async function Settings() {
             description="When off, anyone with the link can look around, but only admins can change anything. When on, everyone needs an account."
           />
         </SettingsForm>
-        <p className="hint">Admins can change settings, import or delete data, manage budgets, send alerts and add people. Users can view everything and change their own password.</p>
+        <p className="hint">Admins can change settings, import or delete data, manage budgets, send alerts and look after user accounts. Only the owner, the account the app was set up with, can add, change or remove admins, and nobody can change the owner&rsquo;s account from here. Users can view everything and change their own password.</p>
       </Card>
 
       {isAdmin ? (
@@ -104,10 +105,12 @@ async function Settings() {
               role: u.role,
               lastLogin: u.lastLoginAt ? `last signed in ${longDate(u.lastLoginAt)}` : "never signed in",
               isYou: u._id === me?.email,
+              isOwner: u._id === owner,
             }))}
+            viewerIsOwner={viewerIsOwner}
           />
           <p className="section-label">Add someone</p>
-          <AddAccountForm />
+          <AddAccountForm canAddAdmins={viewerIsOwner} />
         </Card>
       ) : null}
 
