@@ -1,6 +1,6 @@
 # Multi-cloud cost dashboard
 
-AWS, Google Cloud and Azure spend in one place. It imports each provider's billing export (CSV), normalizes them into one MongoDB schema, and uses aggregation pipelines to show cost by **provider, service, team tag and day**. It flags **cost spikes** (any day more than 40% above its trailing 7-day average), sends **budget and spike alerts by email**, and **recommends cuts** (idle VMs, unattached disks, oversized instances).
+AWS, Google Cloud and Azure spend in one place. It imports each provider's billing export (CSV), normalizes them into one MongoDB schema, and uses aggregation pipelines to show cost by **provider, service, team tag and day**. It flags **cost spikes** (any day more than 40% above its trailing 7-day average), sends **budget and spike alerts by email** in a **daily update**, and **recommends cuts** (idle VMs, unattached disks, oversized instances). On phones and tablets it switches to a top bar with a slide-in menu, a one-tap light/dark switch and an account menu.
 
 Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel with a daily Vercel Schedules job.
 
