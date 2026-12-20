@@ -43,6 +43,8 @@ export function checkPassword(pw: string) {
   return null;
 }
 
+/** The signed-in user for this request (null if none), validating the cookie's session version.
+ *  Wrapped in React `cache` so it resolves once per request across all Server Components. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
   if (!isDbConfigured()) return null;
   const session = decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
@@ -113,6 +115,11 @@ async function tryPassword(email: string, password: string): Promise<"ok" | "wro
   return "wrong";
 }
 
+/**
+ * Verify credentials and start a session, or return a user-facing error string. Honours the lockout,
+ * and hashes a password even when the email is unknown so response timing doesn't reveal which emails
+ * exist. Returns null on success.
+ */
 export async function signIn(emailRaw: unknown, password: string): Promise<string | null> {
   const email = normalizeEmail(emailRaw);
   const { users } = await collections();

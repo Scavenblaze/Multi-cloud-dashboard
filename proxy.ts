@@ -1,8 +1,37 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { collections, isDbConfigured } from "@/lib/mongodb";
 import { decodeSession, SESSION_COOKIE } from "@/lib/session";
+import { rateLimit } from "@/lib/ratelimit";
 
 const TTL_MS = 10_000;
+
+// Per-IP limits on the two abusable POST endpoints: sign-in (brute force; complements the
+// per-account lockout in lib/auth) and uploads. Best-effort only — see lib/ratelimit.ts.
+const RATE_LIMITS: { path: string; method: string; limit: number; windowMs: number }[] = [
+  { path: "/login", method: "POST", limit: 10, windowMs: 60_000 },
+  { path: "/api/import", method: "POST", limit: 30, windowMs: 60_000 },
+];
+
+function clientIp(req: NextRequest): string {
+  const xff = req.headers.get("x-forwarded-for");
+  return (xff ? xff.split(",")[0]!.trim() : "") || req.headers.get("x-real-ip") || "unknown";
+}
+
+function enforceRateLimit(req: NextRequest): NextResponse | null {
+  const { pathname } = req.nextUrl;
+  for (const r of RATE_LIMITS) {
+    if (req.method === r.method && pathname === r.path) {
+      const { ok, retryAfter } = rateLimit(`${r.method}:${r.path}:${clientIp(req)}`, r.limit, r.windowMs);
+      if (!ok) {
+        return NextResponse.json(
+          { error: "Too many requests. Please slow down and try again shortly." },
+          { status: 429, headers: { "retry-after": String(retryAfter) } },
+        );
+      }
+    }
+  }
+  return null;
+}
 let loginCache: { value: boolean; at: number } | null = null;
 const userCache = new Map<string, { sv: number | null; at: number }>();
 
@@ -28,6 +57,8 @@ async function validSession(token: string | undefined) {
 
 // When sign-in is required, every page and API route except /login and the cron job needs a valid session.
 export async function proxy(req: NextRequest) {
+  const limited = enforceRateLimit(req);
+  if (limited) return limited;
   if (!isDbConfigured() || req.nextUrl.pathname === "/login") return NextResponse.next();
   try {
     if (!(await loginRequired())) return NextResponse.next();

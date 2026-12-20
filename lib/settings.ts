@@ -49,6 +49,7 @@ export function defaultSettings(): AppSettings {
   };
 }
 
+/** Effective settings: env-derived defaults overlaid with any DB-saved overrides. Cached per request. */
 export const getSettings = cache(async (): Promise<AppSettings> => {
   const defaults = defaultSettings();
   if (!isDbConfigured()) return defaults;
@@ -76,6 +77,7 @@ export async function getRecipients() {
   return (await getSettings()).recipients;
 }
 
+/** Re-scale already-imported USD records to a new rupee rate in place; returns how many changed. */
 export async function reconvertUsd(rate: number) {
   const { costs } = await collections();
   const scaled = (field: string) => ({ $round: [{ $multiply: [{ $divide: [field, "$fxRate"] }, rate] }, 4] });

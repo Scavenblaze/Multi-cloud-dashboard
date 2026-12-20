@@ -19,6 +19,12 @@ const PARSERS: Record<"aws" | "gcp" | "azure", (t: string) => ParseResult> = {
 
 export class ImportError extends Error {}
 
+/**
+ * Import one CSV end to end: detect the format, parse it, roll up to one record per resource-day,
+ * convert each currency to INR (rejecting any with no known rate), and bulk-upsert by deterministic
+ * `_id` so re-importing the same file replaces rather than duplicates. Returns an {@link ImportDoc}
+ * summary. Throws {@link ImportError} on an unrecognised format or a missing exchange rate.
+ */
 export async function importCsv(text: string, filename: string, forcedKind?: ExportKind): Promise<ImportDoc> {
   const kind = forcedKind ?? detectKind(text);
   if (!kind) {

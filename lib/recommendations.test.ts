@@ -22,11 +22,15 @@ describe("downsize", () => {
     expect(downsize("gcp", "n2-standard-8")).toBe("n2-standard-4");
     expect(downsize("gcp", "n2-standard-2")).toBeNull();
     expect(downsize("gcp", "e2-micro")).toBeNull();
+    // odd vCPU counts must still yield a whole-number size, never a fractional one
+    expect(downsize("gcp", "c3-standard-5")).toBe("c3-standard-2");
   });
   it("halves Azure sizes down to 2 vCPUs, keeping the suffix", () => {
     expect(downsize("azure", "Standard_D8s_v5")).toBe("Standard_D4s_v5");
     expect(downsize("azure", "Standard_D2s_v5")).toBeNull();
     expect(downsize("azure", "Basic_A1")).toBeNull();
+    // odd vCPU counts must still yield a whole-number size, never a fractional one
+    expect(downsize("azure", "Standard_D5s_v5")).toBe("Standard_D2s_v5");
   });
 });
 

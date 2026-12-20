@@ -29,6 +29,7 @@ function getClient(): MongoClient {
   return globalForMongo._mongoClient;
 }
 
+/** The app database, ensuring indexes exactly once per process (cached, retried on failure). */
 export async function getDb(): Promise<Db> {
   const db = getClient().db(process.env.MONGODB_DB || "cloud_costs");
   globalForMongo._mongoIndexes ??= ensureIndexes(db).catch((err) => {
@@ -53,6 +54,7 @@ async function ensureIndexes(db: Db) {
   ]);
 }
 
+/** Typed handles for every collection the app uses, from the shared client/pool. */
 export async function collections() {
   const db = await getDb();
   return {

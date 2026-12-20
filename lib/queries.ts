@@ -16,6 +16,7 @@ export function parseFilters(sp: Record<string, string | string[] | undefined>, 
 }
 
 // Ranges anchor to the latest billed day rather than today, because exports lag.
+/** Earliest and latest billed day in the data (null if empty). Every range anchors to `max`, not today. */
 export async function getBounds(): Promise<{ min: Date; max: Date } | null> {
   const { costs } = await collections();
   const [row] = await costs
@@ -46,6 +47,11 @@ export interface TeamRow {
   previous: number | null;
 }
 
+/**
+ * Everything the Overview page needs in one `$facet` round-trip: total (+untagged), previous-period
+ * total, and by-provider / by-day / by-service / by-team / by-category breakdowns. Days are filled to
+ * a continuous series, and the previous period is returned only when history fully covers it.
+ */
 export async function getOverview(f: Filters) {
   const bounds = await getBounds();
   if (!bounds) return null;
@@ -213,6 +219,10 @@ export const DIMENSIONS = {
 } as const;
 export type Dimension = keyof typeof DIMENSIONS;
 
+/**
+ * Cost grouped by any {@link Dimension}, each row with its share, daily average, week-over-week
+ * change and a filled daily sparkline. One pipeline serves the whole Explore page.
+ */
 export async function getBreakdown(dimension: Dimension, f: Filters) {
   const bounds = await getBounds();
   if (!bounds) return null;

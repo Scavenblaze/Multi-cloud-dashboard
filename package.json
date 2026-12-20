@@ -11,6 +11,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
+    "test:e2e": "playwright test",
     "sample:generate": "tsx scripts/generate-sample-data.ts",
     "seed": "tsx --env-file-if-exists=.env.local scripts/seed.ts",
     "import": "tsx --env-file-if-exists=.env.local scripts/import.ts",
@@ -27,6 +28,7 @@
     "recharts": "^3.11.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "@types/node": "^26",
     "@types/papaparse": "^5.5.3",
     "@types/react": "^19",

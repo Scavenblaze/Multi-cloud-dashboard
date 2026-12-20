@@ -45,6 +45,7 @@ export async function sendEmail(msg: { to: string[]; subject: string; html: stri
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
+/** Build the HTML + plain-text alert email. Every interpolated value is HTML-escaped (see `esc`). */
 export function renderEmail(opts: { heading: string; intro: string; items: { title: string; detail: string; tone: "bad" | "warn" | "ok" }[] }) {
   const color = { bad: "#dc3c3d", warn: "#e09a00", ok: "#0aac23" };
   const link = process.env.APP_URL ? `<p style="margin:20px 0 0"><a href="${esc(process.env.APP_URL)}" style="color:#1b64be">Open the dashboard</a></p>` : "";

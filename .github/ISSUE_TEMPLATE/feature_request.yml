@@ -1,0 +1,39 @@
+name: Feature request
+description: Suggest an improvement or new capability
+labels:
+  - enhancement
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does this solve?
+      description: Describe the need, not just the solution.
+      placeholder: As someone reviewing spend, I can't …
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      placeholder: Add a … that …
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Import / parsing
+        - Overview / Explore
+        - Spikes
+        - Recommendations
+        - Budgets / alerts / email
+        - Settings / accounts / sign-in
+        - Deployment / setup
+        - Other
+    validations:
+      required: true

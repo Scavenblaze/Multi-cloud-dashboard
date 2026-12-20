@@ -7,6 +7,11 @@ import { emailConfigured } from "./email";
 import { getBounds } from "./queries";
 import { getSettings } from "./settings";
 
+/**
+ * The Overview "needs attention" summary: recent spikes, non-ok budgets, savings recommendations and
+ * the untagged-spend share, computed in parallel. Returns null when there's no data. Also feeds the
+ * nav badge counts, so it's computed once per request.
+ */
 export async function getAttention() {
   const bounds = await getBounds();
   if (!bounds) return null;

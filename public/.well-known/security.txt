@@ -1,0 +1,5 @@
+# https://www.rfc-editor.org/rfc/rfc9116
+Contact: https://github.com/scavenblaze/multi-cloud-dashboard/security/advisories/new
+Policy: https://github.com/scavenblaze/multi-cloud-dashboard/blob/main/SECURITY.md
+Preferred-Languages: en
+Expires: 2027-12-20T00:00:00.000Z

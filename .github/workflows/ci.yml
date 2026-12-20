@@ -4,6 +4,14 @@ on:
   push:
   pull_request:
 
+# Least privilege by default; individual jobs widen this only if they need to.
+permissions:
+  contents: read
+
+# NOTE: actions are referenced by version tag for readability. The Dependabot
+# `github-actions` ecosystem (.github/dependabot.yml) keeps them current; for
+# strict supply-chain hygiene, pin each to a full commit SHA (e.g. via `pinact`).
+
 jobs:
   check:
     runs-on: ubuntu-latest
@@ -24,3 +32,41 @@ jobs:
       - run: npm run lint
       - run: npm run typecheck
       - run: npm run test
+
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # full history so gitleaks can scan past commits
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # DB-backed integration tests run in `check` above (npm run test with MONGODB_TEST_URI).
+  # This job adds the multi-device browser e2e suite. The Playwright webServer builds and
+  # starts the app itself (see playwright.config.ts) against the mongo service.
+  e2e:
+    runs-on: ubuntu-latest
+    services:
+      mongo:
+        image: mongo:8
+        ports:
+          - 27017:27017
+    env:
+      MONGODB_TEST_URI: mongodb://127.0.0.1:27017
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

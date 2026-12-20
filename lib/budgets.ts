@@ -27,6 +27,11 @@ export function scopeLabel(b: Pick<BudgetDoc, "scopeType" | "scopeValue">) {
   return `Team: ${b.scopeValue}`;
 }
 
+/**
+ * Evaluate every budget for the anchor month: month-to-date spend, a forecast (MTD + last-7-day run
+ * rate × days left), crossed thresholds and an ok/at-risk/over status. One grouped pipeline over
+ * provider×team feeds all budgets regardless of scope.
+ */
 export async function evaluateBudgets(): Promise<{ evaluations: BudgetEvaluation[]; anchor: Date | null }> {
   const { budgets, costs } = await collections();
   const list = await budgets.find().sort({ createdAt: 1 }).toArray();

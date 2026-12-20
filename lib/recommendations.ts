@@ -34,6 +34,7 @@ export interface Recommendation {
 
 const AWS_LADDER = ["nano", "micro", "small", "medium", "large", "xlarge", "2xlarge", "4xlarge", "8xlarge", "12xlarge", "16xlarge", "24xlarge"];
 
+/** The next instance size down for a provider, or null if it can't step down (smallest/unknown). */
 export function downsize(provider: Provider, size: string): string | null {
   if (provider === "aws") {
     const [family, tier] = size.split(".");
@@ -45,10 +46,10 @@ export function downsize(provider: Provider, size: string): string | null {
   }
   if (provider === "gcp") {
     const g = /^(.*-)(\d+)$/.exec(size);
-    return g && +g[2] > 2 ? `${g[1]}${+g[2] / 2}` : null;
+    return g && +g[2] > 2 ? `${g[1]}${Math.floor(+g[2] / 2)}` : null;
   }
   const a = /^(Standard_[A-Z]+)(\d+)(.*)$/.exec(size);
-  return a && +a[2] > 2 ? `${a[1]}${+a[2] / 2}${a[3]}` : null;
+  return a && +a[2] > 2 ? `${a[1]}${Math.floor(+a[2] / 2)}${a[3]}` : null;
 }
 
 // Savings come from each resource's billed run rate over the last 30 days, not list prices.
