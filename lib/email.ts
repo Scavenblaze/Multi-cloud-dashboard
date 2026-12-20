@@ -46,8 +46,8 @@ export async function sendEmail(msg: { to: string[]; subject: string; html: stri
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!);
 
 /** Build the HTML + plain-text alert email. Every interpolated value is HTML-escaped (see `esc`). */
-export function renderEmail(opts: { heading: string; intro: string; items: { title: string; detail: string; tone: "bad" | "warn" | "ok" }[] }) {
-  const color = { bad: "#dc3c3d", warn: "#e09a00", ok: "#0aac23" };
+export function renderEmail(opts: { heading: string; intro: string; items: { title: string; detail: string; tone: "bad" | "warn" | "ok" | "info" }[] }) {
+  const color = { bad: "#dc3c3d", warn: "#e09a00", ok: "#0aac23", info: "#1b64be" };
   const link = process.env.APP_URL ? `<p style="margin:20px 0 0"><a href="${esc(process.env.APP_URL)}" style="color:#1b64be">Open the dashboard</a></p>` : "";
   const html = `<div style="font-family:-apple-system,Segoe UI,Roboto,sans-serif;max-width:600px;color:#1a1a19">
   <p style="margin:0 0 4px;font-size:12px;color:#8b8a85">Cloud Costs</p>

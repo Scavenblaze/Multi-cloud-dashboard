@@ -17,7 +17,7 @@ export async function GET(req: Request) {
   await connection();
   if (!authorized(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   try {
-    const result = await runAlertChecks();
+    const result = await runAlertChecks({ daily: true });
     console.info("[cron] alert checks", JSON.stringify(result));
     return NextResponse.json(result);
   } catch (err) {

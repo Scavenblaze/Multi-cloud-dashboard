@@ -35,6 +35,12 @@ describe("GET /api/cron/daily", () => {
     expect(await ok.json()).toEqual(EMPTY_RUN);
   });
 
+  it("asks for the daily update", async () => {
+    const spy = vi.spyOn(alerts, "runAlertChecks");
+    await call();
+    expect(spy).toHaveBeenCalledWith({ daily: true });
+  });
+
   it("hides internal errors", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(alerts, "runAlertChecks").mockRejectedValue(new Error("mongodb://user:password@host refused"));

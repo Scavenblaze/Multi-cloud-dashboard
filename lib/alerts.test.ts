@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearDb, setupTestDb } from "@/test/db.test";
 import { dailySeries, insertCosts } from "@/test/fixtures.test";
-import { getAlertHistory, getLastAlertRun, runAlertChecks, spikeName } from "./alerts";
+import { getAlertHistory, getLastAlertRun, getLastDailyUpdate, runAlertChecks, spikeName } from "./alerts";
+import { longDate } from "./format";
 import { createBudget } from "./budgets";
 import { collections } from "./mongodb";
 import { saveSettings } from "./settings";
@@ -147,5 +148,95 @@ describe("runAlertChecks", () => {
     expect(history).toHaveLength(7);
     expect(history[0]._id).toBe("budget:over:2026-11:1");
     expect(await getAlertHistory(2)).toHaveLength(2);
+  });
+});
+
+describe("daily update", () => {
+  const todayLabel = () => longDate(new Date());
+
+  it("goes to the Settings recipients with their new alerts, spend and every budget", async () => {
+    await seed();
+    const result = await runAlertChecks({ daily: true });
+    expect(result.emails).toEqual(
+      expect.arrayContaining([
+        { to: ["ops@example.com"], status: "sent", error: null, alerts: 6, daily: true },
+        { to: ["finance@example.com"], status: "sent", error: null, alerts: 1 },
+      ]),
+    );
+    const mails = sentTo();
+    expect(mails).toHaveLength(2);
+    const ops = mails.find((m) => m.to[0] === "ops@example.com")!;
+    expect(ops.subject).toBe(`[Cloud costs] Daily update for ${todayLabel()}: 6 new alerts`);
+    expect(ops.text).toContain("Your daily update, based on billing data through 14 Nov 2026.");
+    expect(ops.text).toContain("Team spiky spiked 50% on 14 Nov 2026");
+    expect(ops.text).toContain("Month-to-date spend: ₹1,45,000");
+    for (const name of ["Fine", "Forecast", "Over"]) expect(ops.text).toContain(`Budget "${name}": `);
+    expect(ops.text.indexOf("Team spiky spiked")).toBeLessThan(ops.text.indexOf("Month-to-date spend"));
+    const finance = mails.find((m) => m.to[0] === "finance@example.com")!;
+    expect(finance.subject).toMatch(/^\[Cloud cost alert\] Budget "Forecast" is forecast to overrun/);
+    expect(finance.text).not.toContain("Month-to-date spend");
+    expect(await getLastDailyUpdate()).toBeInstanceOf(Date);
+  });
+
+  it("still goes out when nothing is new", async () => {
+    await seed();
+    await runAlertChecks();
+    respondWith(200);
+    const result = await runAlertChecks({ daily: true });
+    expect(result).toMatchObject({ newAlerts: 0, emails: [{ to: ["ops@example.com"], status: "sent", error: null, alerts: 0, daily: true }] });
+    const [mail] = sentTo();
+    expect(sentTo()).toHaveLength(1);
+    expect(mail.subject).toBe(`[Cloud costs] Daily update for ${todayLabel()}: no new alerts`);
+    expect(mail.text).toContain("No new cost alerts");
+    expect(mail.text).toContain('Budget "Over": 145% of ₹1,00,000 used');
+  });
+
+  it("is sent once a day, even when the schedule fires twice at the same moment", async () => {
+    await seed();
+    await runAlertChecks();
+    respondWith(200);
+    await Promise.all([runAlertChecks({ daily: true }), runAlertChecks({ daily: true })]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect((await runAlertChecks({ daily: true })).emails).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("isn't sent by the manual check", async () => {
+    await seed();
+    await runAlertChecks();
+    respondWith(200);
+    expect((await runAlertChecks()).emails).toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await getLastDailyUpdate()).toBeNull();
+  });
+
+  it("is retried by a later run when sending fails, keeping the previous day's record", async () => {
+    await seed();
+    await runAlertChecks();
+    const { meta } = await collections();
+    const yesterday = { _id: "dailyUpdate", value: "2026-01-01", at: new Date("2026-01-01T08:05:00Z") };
+    await meta.insertOne(yesterday);
+    respondWith(500);
+    expect((await runAlertChecks({ daily: true })).emails).toEqual([
+      { to: ["ops@example.com"], status: "failed", error: "Resend 500: boom", alerts: 0, daily: true },
+    ]);
+    expect(await meta.findOne({ _id: "dailyUpdate" })).toEqual(yesterday);
+    respondWith(200);
+    expect((await runAlertChecks({ daily: true })).emails[0]).toMatchObject({ status: "sent", daily: true });
+    expect(await getLastDailyUpdate()).not.toEqual(yesterday.at);
+  });
+
+  it("waits while emails are paused or nobody is set to receive them", async () => {
+    await seed();
+    await runAlertChecks();
+    respondWith(200);
+    await saveSettings({ alertsEnabled: false });
+    expect((await runAlertChecks({ daily: true })).emails[0]).toMatchObject({ status: "skipped", daily: true });
+    await saveSettings({ alertsEnabled: true, recipients: [] });
+    expect((await runAlertChecks({ daily: true })).emails[0]).toMatchObject({ status: "skipped", daily: true });
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(await getLastDailyUpdate()).toBeNull();
+    await saveSettings({ recipients: ["ops@example.com"] });
+    expect((await runAlertChecks({ daily: true })).emails[0]).toMatchObject({ status: "sent", daily: true });
   });
 });
