@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setupTestDb } from "@/test/db.test";
 import { cookieJar, RedirectError, refreshMock } from "@/test/next-mocks.test";
 import { insertCosts, signInAs, TEST_PASSWORD } from "@/test/fixtures.test";
-import { createUser, getCurrentUser } from "@/lib/auth";
+import { createUser, getCurrentUser, signIn } from "@/lib/auth";
 import { createBudget } from "@/lib/budgets";
 import { collections } from "@/lib/mongodb";
 import { getSettings, saveSettings } from "@/lib/settings";
@@ -394,16 +394,74 @@ describe("updateUserAction", () => {
     expect(await update({ email: "bob@example.com", _intent: "password", password: "short" })).toMatchObject({ error: "Passwords need at least 10 characters." });
   });
 
-  it("removes accounts but never the last admin", async () => {
+  it("removes accounts but never the owner", async () => {
     const admin = await signInAs("admin");
     expect(await update({ email: "bob@example.com", _intent: "remove" })).toMatchObject({ ok: "Removed bob@example.com." });
-    expect(await update({ email: admin, _intent: "remove" })).toMatchObject({ error: "You can't remove the last admin." });
-    expect(await update({ email: admin, role: "user" })).toMatchObject({ error: "There has to be at least one admin." });
+    expect(await update({ email: "bob@example.com", _intent: "remove" })).toMatchObject({ error: "No such account." });
+    for (const fields of <Record<string, string>[]>[{ _intent: "remove" }, { role: "user" }, { _intent: "password", password: "fresh-password-1" }]) {
+      expect(await update({ email: admin, ...fields })).toMatchObject({ error: expect.stringMatching(/^Nobody can change the owner's account/) });
+    }
+    expect((await (await collections()).users.findOne({ _id: admin }))?.role).toBe("admin");
   });
 
   it("rejects an invalid email", async () => {
     await signInAs("admin");
     expect(await update({ email: "nope", role: "admin" })).toMatchObject({ error: "No such account." });
+  });
+});
+
+describe("owner and admins", () => {
+  const OWNER = "owner@example.com";
+  const update = (fields: Record<string, string>) => updateUserAction(null, form(fields));
+  const add = (fields: Record<string, string>) => createUserAction(null, form({ name: "New", role: "user", password: TEST_PASSWORD, ...fields }));
+  const roleOf = async (email: string) => (await (await collections()).users.findOne({ _id: email }))?.role;
+  const onlyOwnerAdmins = /^Only the owner can change admin accounts\.$/;
+
+  beforeEach(async () => {
+    // the owner is the set-up account, made earlier than everyone else
+    await createUser({ email: OWNER, name: "Owner", role: "admin", password: TEST_PASSWORD, firstAdmin: true });
+    await createUser({ email: "bob@example.com", name: "Bob", role: "user", password: TEST_PASSWORD });
+    await createUser({ email: "other-admin@example.com", name: "Other", role: "admin", password: TEST_PASSWORD });
+  });
+
+  it("stops a second admin from locking out the owner or other admins", async () => {
+    const admin = await signInAs("admin");
+    const { users } = await collections();
+    const ownerBefore = await users.findOne({ _id: OWNER });
+
+    for (const fields of <Record<string, string>[]>[{ role: "user" }, { _intent: "remove" }, { _intent: "password", password: "taken-over-pass" }]) {
+      expect(await update({ email: OWNER, ...fields })).toMatchObject({ error: expect.stringMatching(/^Nobody can change the owner's account/) });
+      expect(await update({ email: "other-admin@example.com", ...fields })).toMatchObject({ error: expect.stringMatching(onlyOwnerAdmins) });
+      expect(await update({ email: admin, ...fields })).toMatchObject({ error: expect.stringMatching(onlyOwnerAdmins) });
+    }
+    expect(await update({ email: "bob@example.com", role: "admin" })).toMatchObject({ error: "Only the owner can make someone an admin." });
+    expect(await add({ email: "sneaky@example.com", role: "admin" })).toMatchObject({ error: "Only the owner can make someone an admin." });
+
+    expect(await users.findOne({ _id: OWNER })).toEqual(ownerBefore); // untouched: same role, hash and session version
+    expect(await roleOf("other-admin@example.com")).toBe("admin");
+    expect(await roleOf("bob@example.com")).toBe("user");
+    expect(await users.countDocuments({ _id: "sneaky@example.com" })).toBe(0);
+  });
+
+  it("still lets a second admin look after regular users", async () => {
+    await signInAs("admin");
+    expect(await add({ email: "new@example.com" })).toMatchObject({ ok: expect.stringMatching(/^Added New/) });
+    expect(await update({ email: "bob@example.com", _intent: "password", password: "fresh-password-1" })).toMatchObject({ ok: expect.stringMatching(/^New password set/) });
+    expect(await update({ email: "bob@example.com", role: "user" })).toMatchObject({ ok: "Updated bob@example.com." });
+    expect(await update({ email: "bob@example.com", _intent: "remove" })).toMatchObject({ ok: "Removed bob@example.com." });
+  });
+
+  it("lets the owner add, demote, reset and remove admins", async () => {
+    expect(await signIn(OWNER, TEST_PASSWORD)).toBeNull();
+    expect((await getCurrentUser())?.email).toBe(OWNER);
+
+    expect(await add({ email: "new-admin@example.com", role: "admin" })).toMatchObject({ ok: expect.stringMatching(/^Added/) });
+    expect(await roleOf("new-admin@example.com")).toBe("admin");
+    expect(await update({ email: "bob@example.com", role: "admin" })).toMatchObject({ ok: "Updated bob@example.com." });
+    expect(await update({ email: "other-admin@example.com", role: "user" })).toMatchObject({ ok: "Updated other-admin@example.com." });
+    expect(await update({ email: "new-admin@example.com", _intent: "password", password: "fresh-password-1" })).toMatchObject({ ok: expect.stringMatching(/^New password set/) });
+    expect(await update({ email: "new-admin@example.com", _intent: "remove" })).toMatchObject({ ok: "Removed new-admin@example.com." });
+    expect(await update({ email: OWNER, role: "user" })).toMatchObject({ error: expect.stringMatching(/^Nobody can change the owner's account/) });
   });
 });
 

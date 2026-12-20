@@ -180,6 +180,35 @@ async function adminCountExcluding(email: string) {
   return users.countDocuments({ role: "admin", _id: { $ne: email } });
 }
 
+/** The owner: the account the app was set up with (or the one `npm run reset-admin` last restored). Databases
+ *  where no account carries the mark fall back to the oldest admin. */
+export async function getOwnerEmail(): Promise<string | null> {
+  const { users } = await collections();
+  const opts = { sort: { createdAt: 1 }, projection: { _id: 1 } } as const;
+  const u = (await users.findOne({ firstAdmin: true, role: "admin" }, opts)) ?? (await users.findOne({ role: "admin" }, opts));
+  return u?._id ?? null;
+}
+
+export type AccountChange = { kind: "add"; role: Role } | { kind: "role"; role: Role } | { kind: "password" } | { kind: "remove" };
+
+/** Who may change which account, so one admin can't lock out the others: admins look after regular users, only the
+ *  owner adds, promotes, demotes, resets or removes admins, and nobody changes the owner from the Accounts list
+ *  (the owner changes their own password under Your account). */
+export async function assertMayChange(actorEmail: string, targetEmail: string, change: AccountChange) {
+  const owner = await getOwnerEmail();
+  const actorIsOwner = owner !== null && actorEmail === owner;
+  if (change.kind !== "add") {
+    if (targetEmail === owner) throw new AuthError("Nobody can change the owner's account here. The owner changes their own password under Your account.");
+    const { users } = await collections();
+    const target = await users.findOne({ _id: targetEmail }, { projection: { role: 1 } });
+    if (!target) throw new AuthError("No such account.");
+    if (target.role === "admin" && !actorIsOwner) throw new AuthError("Only the owner can change admin accounts.");
+  }
+  if ((change.kind === "add" || change.kind === "role") && change.role === "admin" && !actorIsOwner) {
+    throw new AuthError("Only the owner can make someone an admin.");
+  }
+}
+
 export async function setRole(email: string, role: Role) {
   if (role === "user" && (await adminCountExcluding(email)) === 0) throw new AuthError("There has to be at least one admin.");
   const { users } = await collections();
@@ -205,19 +234,21 @@ export async function changeOwnPassword(email: string, current: string, next: st
 }
 
 // For `npm run reset-admin`: regains admin access when you're locked out. Sets a new password, clears any lock,
-// makes the account an admin and signs it out everywhere, or re-creates it if it was deleted.
+// makes the account an admin and the owner and signs it out everywhere, or re-creates it if it was deleted.
 export async function restoreAdmin(emailRaw: string, password: string): Promise<"reset" | "created"> {
   const email = normalizeEmail(emailRaw);
   if (!email) throw new AuthError("Enter a valid email address.");
   const weak = checkPassword(password);
   if (weak) throw new AuthError(weak);
   const { users } = await collections();
-  if (!(await users.findOne({ _id: email }, { projection: { _id: 1 } }))) {
-    await createUser({ email, name: "Admin", role: "admin", password });
+  const exists = await users.findOne({ _id: email }, { projection: { _id: 1 } });
+  await users.updateMany({ firstAdmin: true, _id: { $ne: email } }, { $unset: { firstAdmin: "" } });
+  if (!exists) {
+    await createUser({ email, name: "Admin", role: "admin", password, firstAdmin: true });
     return "created";
   }
   await setPassword(email, password);
-  await setRole(email, "admin");
+  await users.updateOne({ _id: email }, { $set: { role: "admin", firstAdmin: true } });
   return "reset";
 }
 

@@ -4,6 +4,8 @@ import { setupTestDb } from "@/test/db.test";
 import { collections } from "./mongodb";
 import { decodeSession, SESSION_COOKIE } from "./session";
 import {
+  type AccountChange,
+  assertMayChange,
   AuthError,
   changeOwnPassword,
   checkPassword,
@@ -13,6 +15,7 @@ import {
   deleteUser,
   endSession,
   getCurrentUser,
+  getOwnerEmail,
   hashPassword,
   listUsers,
   normalizeEmail,
@@ -191,7 +194,66 @@ describe("createFirstAdmin", () => {
   });
 });
 
+describe("owner", () => {
+  it("is the set-up account, else the oldest admin, else nobody", async () => {
+    expect(await getOwnerEmail()).toBeNull();
+    await addUser("viewer@example.com");
+    expect(await getOwnerEmail()).toBeNull();
+    await addUser("first@example.com", "admin");
+    await addUser("second@example.com", "admin");
+    expect(await getOwnerEmail()).toBe("first@example.com");
+    await createUser({ email: "setup@example.com", name: "Setup", role: "admin", password: PASSWORD, firstAdmin: true });
+    expect(await getOwnerEmail()).toBe("setup@example.com");
+    // a marked account that is no longer an admin (from before owners existed) doesn't count
+    const { users } = await collections();
+    await users.updateOne({ _id: "setup@example.com" }, { $set: { role: "user" } });
+    expect(await getOwnerEmail()).toBe("first@example.com");
+  });
+
+  it("decides who may change which account", async () => {
+    await createUser({ email: "owner@example.com", name: "Owner", role: "admin", password: PASSWORD, firstAdmin: true });
+    await addUser("admin@example.com", "admin");
+    await addUser("admin2@example.com", "admin");
+    await addUser("user@example.com");
+    const may = (actor: string, target: string, change: AccountChange) =>
+      assertMayChange(actor, target, change).then(() => "ok", (e: Error) => e.message);
+    const all: AccountChange[] = [{ kind: "role", role: "user" }, { kind: "role", role: "admin" }, { kind: "password" }, { kind: "remove" }];
+
+    for (const actor of ["owner@example.com", "admin@example.com"]) {
+      for (const change of all) expect(await may(actor, "owner@example.com", change)).toMatch(/^Nobody can change the owner's account/);
+    }
+    for (const change of all) {
+      expect(await may("admin@example.com", "admin2@example.com", change)).toBe("Only the owner can change admin accounts.");
+      expect(await may("admin@example.com", "admin@example.com", change)).toBe("Only the owner can change admin accounts.");
+      expect(await may("owner@example.com", "admin2@example.com", change)).toBe("ok");
+      expect(await may("owner@example.com", "user@example.com", change)).toBe("ok");
+      expect(await may("owner@example.com", "ghost@example.com", change)).toBe("No such account.");
+    }
+    expect(await may("admin@example.com", "user@example.com", { kind: "password" })).toBe("ok");
+    expect(await may("admin@example.com", "user@example.com", { kind: "remove" })).toBe("ok");
+    expect(await may("admin@example.com", "user@example.com", { kind: "role", role: "user" })).toBe("ok");
+    expect(await may("admin@example.com", "user@example.com", { kind: "role", role: "admin" })).toBe("Only the owner can make someone an admin.");
+    expect(await may("admin@example.com", "new@example.com", { kind: "add", role: "user" })).toBe("ok");
+    expect(await may("admin@example.com", "new@example.com", { kind: "add", role: "admin" })).toBe("Only the owner can make someone an admin.");
+    expect(await may("owner@example.com", "new@example.com", { kind: "add", role: "admin" })).toBe("ok");
+  });
+});
+
 describe("restoreAdmin", () => {
+  it("makes the restored account the owner, taking it from whoever had it", async () => {
+    await createUser({ email: "intruder@example.com", name: "Intruder", role: "admin", password: PASSWORD, firstAdmin: true });
+    await addUser("boss@example.com", "admin");
+    expect(await getOwnerEmail()).toBe("intruder@example.com");
+    expect(await restoreAdmin("boss@example.com", "recovered-pass-1")).toBe("reset");
+    expect(await getOwnerEmail()).toBe("boss@example.com");
+    const { users } = await collections();
+    expect(await users.countDocuments({ firstAdmin: true })).toBe(1);
+    // and from a deleted account's comeback too
+    expect(await restoreAdmin("new-boss@example.com", "recovered-pass-1")).toBe("created");
+    expect(await getOwnerEmail()).toBe("new-boss@example.com");
+    expect(await users.countDocuments({ firstAdmin: true })).toBe(1);
+  });
+
   it("unlocks, promotes and re-passwords an account, signing it out everywhere", async () => {
     await addUser("boss@example.com", "admin");
     await signIn("boss@example.com", PASSWORD);

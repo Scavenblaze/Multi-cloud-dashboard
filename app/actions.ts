@@ -4,10 +4,12 @@ import { refresh } from "next/cache";
 import { redirect } from "next/navigation";
 import { timingSafeEqual } from "node:crypto";
 import {
+  assertMayChange,
   AuthError,
   changeOwnPassword,
   checkPassword,
   createFirstAdmin,
+  type CurrentUser,
   createUser,
   deleteUser,
   endSession,
@@ -266,10 +268,9 @@ export async function setupAdminAction(_prev: FormState, form: FormData): Promis
   redirect("/settings");
 }
 
-async function adminAction(fn: () => Promise<string>): Promise<FormState> {
+async function adminAction(fn: (me: CurrentUser) => Promise<string>): Promise<FormState> {
   try {
-    await requireAdmin();
-    const ok = await fn();
+    const ok = await fn(await requireAdmin());
     refresh();
     return { ok, at: Date.now() };
   } catch (err) {
@@ -279,7 +280,7 @@ async function adminAction(fn: () => Promise<string>): Promise<FormState> {
 }
 
 export async function createUserAction(_prev: FormState, form: FormData): Promise<FormState> {
-  return adminAction(async () => {
+  return adminAction(async (me) => {
     const email = normalizeEmail(form.get("email"));
     const name = String(form.get("name") ?? "").trim().slice(0, 80);
     const role = form.get("role") === "admin" ? "admin" : "user";
@@ -288,16 +289,19 @@ export async function createUserAction(_prev: FormState, form: FormData): Promis
     if (!name) throw new AuthError("Enter a name.");
     const weak = checkPassword(password);
     if (weak) throw new AuthError(weak);
+    await assertMayChange(me.email, email, { kind: "add", role });
     await createUser({ email, name, role, password });
     return `Added ${name}. Share the password with them privately.`;
   });
 }
 
 export async function updateUserAction(_prev: FormState, form: FormData): Promise<FormState> {
-  return adminAction(async () => {
+  return adminAction(async (me) => {
     const email = normalizeEmail(form.get("email"));
     if (!email) throw new AuthError("No such account.");
     const intent = form.get("_intent");
+    const role = form.get("role") === "admin" ? "admin" : "user";
+    await assertMayChange(me.email, email, intent === "remove" || intent === "password" ? { kind: intent } : { kind: "role", role });
     if (intent === "remove") {
       await deleteUser(email);
       return `Removed ${email}.`;
@@ -309,7 +313,7 @@ export async function updateUserAction(_prev: FormState, form: FormData): Promis
       await setPassword(email, password);
       return `New password set for ${email}. They've been signed out everywhere.`;
     }
-    await setRole(email, form.get("role") === "admin" ? "admin" : "user");
+    await setRole(email, role);
     return `Updated ${email}.`;
   });
 }
