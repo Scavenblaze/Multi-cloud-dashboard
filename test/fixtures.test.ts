@@ -1,7 +1,5 @@
-import { createUser, signIn } from "@/lib/auth";
 import { collections } from "@/lib/mongodb";
-import type { CostRecord, Provider, ResourceDoc, Role } from "@/lib/types";
-import { cookieJar } from "./next-mocks.test";
+import type { CostRecord, Provider, ResourceDoc } from "@/lib/types";
 
 export const day = (ymd: string) => new Date(`${ymd}T00:00:00Z`);
 
@@ -78,11 +76,3 @@ export async function insertResources(inputs: ResourceInput[]) {
 
 export const TEST_PASSWORD = "test-password-123";
 
-/** Creates an account with this role and leaves its session cookie in the jar. */
-export async function signInAs(role: Role, email = `${role}-${++seq}@example.com`) {
-  await createUser({ email, name: role === "admin" ? "Admin" : "Viewer", role, password: TEST_PASSWORD });
-  cookieJar.clear();
-  const error = await signIn(email, TEST_PASSWORD);
-  if (error) throw new Error(error);
-  return email;
-}

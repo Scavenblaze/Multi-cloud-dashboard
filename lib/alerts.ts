@@ -1,21 +1,15 @@
 import { collections } from "./mongodb";
 import { addDays, ymd } from "./dates";
-import { detectSpikes, type Spike } from "./anomalies";
+import { detectSpikes } from "./anomalies";
 import { evaluateBudgets, type BudgetEvaluation } from "./budgets";
 import { renderEmail, sendEmail } from "./email";
 import { getSettings } from "./settings";
 import { longDate, pct, money } from "./format";
 import { getBounds, getMonthToDate } from "./queries";
-import { PROVIDER_LABEL, prettyKey, type AlertDoc, type MetaDoc, type Provider } from "./types";
+import type { AlertDoc, MetaDoc } from "./types";
+import { spikeName } from "./labels";
 
 const LOOKBACK_DAYS = Number(process.env.ALERT_LOOKBACK_DAYS ?? 3);
-
-export function spikeName(s: Pick<Spike, "scope" | "key">) {
-  if (s.scope === "total") return "Total cloud spend";
-  if (s.scope === "provider") return PROVIDER_LABEL[s.key as Provider] ?? s.key;
-  if (s.scope === "team") return `Team ${s.key}`;
-  return prettyKey(s.key);
-}
 
 
 interface PendingAlert {

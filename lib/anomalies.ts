@@ -3,16 +3,9 @@ import { collections } from "./mongodb";
 import { addDays, ymd } from "./dates";
 import { getBounds } from "./queries";
 import { getSettings } from "./settings";
+import type { SpikeScope } from "./labels";
 
 const MIN_WINDOW_DAYS = 5;
-
-export type SpikeScope = "total" | "provider" | "team" | "service";
-export const SCOPE_LABEL: Record<SpikeScope, string> = {
-  total: "All clouds",
-  provider: "Provider",
-  team: "Team",
-  service: "Service",
-};
 
 const SCOPE_KEY: Record<SpikeScope, unknown> = {
   total: { $literal: "all" },

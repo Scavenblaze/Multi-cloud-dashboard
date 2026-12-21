@@ -14,8 +14,13 @@ const PAGES = [
 
 for (const p of PAGES) {
   test(`${p.heading} page renders`, async ({ page }) => {
+    // Any console error fails the test, which includes the browser reporting a Content-Security-Policy violation.
+    const errors: string[] = [];
+    page.on("console", (m) => { if (m.type() === "error") errors.push(m.text()); });
+    page.on("pageerror", (e) => errors.push(e.message));
     await page.goto(p.path);
     await expect(page.getByRole("heading", { level: 1, name: p.heading })).toBeVisible();
+    expect(errors).toEqual([]);
   });
 }
 

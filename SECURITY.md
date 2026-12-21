@@ -39,14 +39,14 @@ These live in the provider dashboards, not in this repo:
 
 - **Sessions**: HMAC-SHA256 signed cookies, `httpOnly` + `sameSite=lax` + `secure` (prod), constant-time comparison, and per-user `sessionVersion` revocation (a password change signs the user out everywhere).
 - **Passwords**: `scrypt` with a per-user salt; constant-time verification; dummy-hash on unknown email (anti-enumeration); account lockout after repeated failures.
-- **Access control**: every mutating server action requires an admin/user; `/api/import` is admin-gated with a cross-site (Origin) check; the cron route is fail-closed on `CRON_SECRET`.
-- **Rate limiting**: best-effort per-IP limits on `POST /login` and `POST /api/import` (`lib/ratelimit.ts`). This is in-process and **per serverless instance**, so it blunts bursts but is not a hard global guarantee — pair it with the Vercel WAF for durable limits.
-- **Headers** (`next.config.ts`): HSTS, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and a CSP with `frame-ancestors 'none'`, `object-src 'none'`, `base-uri`/`form-action 'self'`, and same-origin `img`/`font`/`style`/`connect` sources.
+- **Access control**: every Express route that changes data checks the signed-in role on the server (admin for settings, data, budgets and accounts); every non-GET request with a cross-site `Origin` is refused (`server/security.ts`); when sign-in is required, the API answers 401 without a session (`server/gate.ts`); the cron route is fail-closed on `CRON_SECRET`.
+- **Rate limiting**: best-effort per-IP limits on `POST /api/auth/login`, `POST /api/auth/setup` and `POST /api/import` (`lib/ratelimit.ts`, applied in `server/security.ts`). This is in-process and **per serverless instance**, so it blunts bursts but is not a hard global guarantee — pair it with the Vercel WAF for durable limits.
+- **Headers** (`server/security.ts`, repeated in `vercel.json` for the static files; a test keeps them identical): HSTS, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`, `Permissions-Policy`, and a strict CSP: `script-src 'self'` with no inline scripts, `frame-ancestors 'none'`, `object-src 'none'`, `base-uri`/`form-action 'self'`, and same-origin `img`/`font`/`connect` sources.
 - **Email**: all interpolated values are HTML-escaped and mail headers are stripped of control characters, so alert content can't inject markup or headers.
 
-### Why there is no `script-src` nonce
+### Content-Security-Policy
 
-A strict `script-src` needs a per-request nonce, which Next.js only supports under **fully dynamic rendering**. This app uses `cacheComponents` / partial prerendering, which the Next.js CSP guide documents as **incompatible** with nonce-based CSP (it would disable static optimization and CDN caching app-wide). We therefore restrict every *non-script* resource to same-origin and rely on React's automatic escaping (and the email escaping above) against XSS, rather than regressing the rendering model for a marginal gain.
+The React client is a static Vite bundle, so the CSP holds scripts to this origin (`script-src 'self'`) without nonces: the build has no inline scripts, and the theme script that runs before first paint is the separate file `public/theme.js`. Inline *styles* stay allowed because the charts (Recharts) set `style` attributes. In local development only, `script-src` also allows `'unsafe-inline'` for Vite's hot-reload script. The browser tests fail on any console error, which includes a CSP violation.
 
 ### On "post-quantum" credential encryption
 

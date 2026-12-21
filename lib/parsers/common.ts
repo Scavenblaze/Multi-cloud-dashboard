@@ -83,7 +83,9 @@ export function parseTagBlob(raw: string): Record<string, string> {
         );
       }
       if (v && typeof v === "object") return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, String(x)]));
-    } catch {}
+    } catch {
+      // not JSON after all: fall through to the key=value parser below
+    }
   }
   return Object.fromEntries(
     s

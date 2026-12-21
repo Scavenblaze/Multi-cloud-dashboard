@@ -2,10 +2,28 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { setupTestDb } from "@/test/db.test";
 import { insertCosts } from "@/test/fixtures.test";
 import { collections } from "./mongodb";
-import { defaultSettings, getSavedSettings, getSettings, parseEmails, reconvertUsd, saveSettings } from "./settings";
+import { defaultSettings, getSavedSettings, getSettings, isEmail, parseEmails, reconvertUsd, saveSettings } from "./settings";
 
 setupTestDb({ resetEach: true });
 afterEach(() => vi.unstubAllEnvs());
+
+describe("isEmail", () => {
+  it("accepts ordinary addresses and rejects malformed ones", () => {
+    for (const ok of ["a@x.io", "first.last+tag@mail.example.co.in", "A_B@sub-domain.example"]) expect(isEmail(ok), ok).toBe(true);
+    for (const bad of ["", "a", "a@", "@x.io", "a@x", "a@.io", "a@x.", "a@x..io", "a b@x.io", "a@x .io", "a@b@x.io", "a@x.io\n"])
+      expect(isEmail(bad), JSON.stringify(bad)).toBe(false);
+    expect(isEmail(`${"a".repeat(249)}@x.io`)).toBe(true); // 254 characters
+    expect(isEmail(`${"a".repeat(250)}@x.io`)).toBe(false); // 255
+  });
+
+  it("answers quickly on long crafted input", () => {
+    for (const s of [`!@!.${"!.".repeat(50_000)} `, `a@${"a.".repeat(50_000)}@`, `${"a".repeat(100_000)}@`]) {
+      const start = performance.now();
+      expect(isEmail(s)).toBe(false);
+      expect(performance.now() - start).toBeLessThan(50);
+    }
+  });
+});
 
 describe("parseEmails", () => {
   it("splits on commas, semicolons and whitespace and drops anything that isn't an address", () => {

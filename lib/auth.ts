@@ -1,10 +1,9 @@
 import { randomBytes, randomInt, scrypt as scryptCb, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
-import { cache } from "react";
-import { cookies } from "next/headers";
 import { collections, isDbConfigured } from "./mongodb";
 import { decodeSession, encodeSession, SESSION_COOKIE, SESSION_DAYS } from "./session";
 import { isEmail } from "./settings";
+import { cookies, perRequest } from "./request-context";
 import type { Role, UserDoc } from "./types";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
@@ -17,7 +16,15 @@ export interface CurrentUser {
   role: Role;
 }
 
-export class AuthError extends Error {}
+/** A refusal to show the person, with the HTTP status the API answers it with (400 unless said otherwise). */
+export class AuthError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+  }
+}
 
 export async function hashPassword(password: string) {
   const salt = randomBytes(16);
@@ -45,10 +52,10 @@ export function checkPassword(pw: string) {
 }
 
 /** The signed-in user for this request (null if none), validating the cookie's session version.
- *  Wrapped in React `cache` so it resolves once per request across all Server Components. */
-export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+ *  Looked up at most once per request, however many handlers ask (see lib/request-context.ts). */
+export const getCurrentUser = perRequest(async (): Promise<CurrentUser | null> => {
   if (!isDbConfigured()) return null;
-  const session = decodeSession((await cookies()).get(SESSION_COOKIE)?.value);
+  const session = decodeSession(cookies().get(SESSION_COOKIE));
   if (!session) return null;
   const { users } = await collections();
   const u = await users.findOne({ _id: session.sub });
@@ -58,20 +65,20 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
 export async function requireAdmin() {
   const u = await getCurrentUser();
-  if (!u) throw new AuthError("Sign in as an admin to do that.");
-  if (u.role !== "admin") throw new AuthError("Only admins can do that.");
+  if (!u) throw new AuthError("Sign in as an admin to do that.", 401);
+  if (u.role !== "admin") throw new AuthError("Only admins can do that.", 403);
   return u;
 }
 
 export async function requireUser() {
   const u = await getCurrentUser();
-  if (!u) throw new AuthError("Sign in first.");
+  if (!u) throw new AuthError("Sign in first.", 401);
   return u;
 }
 
 async function startSession(u: UserDoc) {
   const exp = Date.now() + SESSION_DAYS * 86_400_000;
-  (await cookies()).set(SESSION_COOKIE, encodeSession({ sub: u._id, sv: u.sessionVersion, exp }), {
+  cookies().set(SESSION_COOKIE, encodeSession({ sub: u._id, sv: u.sessionVersion, exp }), {
     httpOnly: true,
     sameSite: "lax",
     secure: process.env.NODE_ENV === "production",
@@ -81,7 +88,7 @@ async function startSession(u: UserDoc) {
 }
 
 export async function endSession() {
-  (await cookies()).delete(SESSION_COOKIE);
+  cookies().delete(SESSION_COOKIE);
 }
 
 export async function countUsers() {
@@ -157,7 +164,7 @@ export async function createUser(input: { email: string; name: string; role: Rol
     await users.insertOne(doc);
   } catch (err) {
     if ((err as { code?: number }).code === 11000) {
-      throw new AuthError(input.firstAdmin ? "An admin account already exists. Sign in instead." : "There's already an account with that email.");
+      throw new AuthError(input.firstAdmin ? "An admin account already exists. Sign in instead." : "There's already an account with that email.", 409);
     }
     throw err;
   }
@@ -165,7 +172,7 @@ export async function createUser(input: { email: string; name: string; role: Rol
 }
 
 export async function createFirstAdmin(input: { email: string; name: string; password: string }) {
-  if ((await countUsers()) > 0) throw new AuthError("An admin account already exists. Sign in instead.");
+  if ((await countUsers()) > 0) throw new AuthError("An admin account already exists. Sign in instead.", 409);
   const doc = await createUser({ ...input, role: "admin", firstAdmin: true });
   await startSession(doc);
 }
@@ -198,19 +205,19 @@ export async function assertMayChange(actorEmail: string, targetEmail: string, c
   const owner = await getOwnerEmail();
   const actorIsOwner = owner !== null && actorEmail === owner;
   if (change.kind !== "add") {
-    if (targetEmail === owner) throw new AuthError("Nobody can change the owner's account here. The owner changes their own password under Your account.");
+    if (targetEmail === owner) throw new AuthError("Nobody can change the owner's account here. The owner changes their own password under Your account.", 403);
     const { users } = await collections();
     const target = await users.findOne({ _id: targetEmail }, { projection: { role: 1 } });
-    if (!target) throw new AuthError("No such account.");
-    if (target.role === "admin" && !actorIsOwner) throw new AuthError("Only the owner can change admin accounts.");
+    if (!target) throw new AuthError("No such account.", 404);
+    if (target.role === "admin" && !actorIsOwner) throw new AuthError("Only the owner can change admin accounts.", 403);
   }
   if ((change.kind === "add" || change.kind === "role") && change.role === "admin" && !actorIsOwner) {
-    throw new AuthError("Only the owner can make someone an admin.");
+    throw new AuthError("Only the owner can make someone an admin.", 403);
   }
 }
 
 export async function setRole(email: string, role: Role) {
-  if (role === "user" && (await adminCountExcluding(email)) === 0) throw new AuthError("There has to be at least one admin.");
+  if (role === "user" && (await adminCountExcluding(email)) === 0) throw new AuthError("There has to be at least one admin.", 409);
   const { users } = await collections();
   await users.updateOne({ _id: email }, { $set: { role } });
 }
@@ -222,13 +229,13 @@ export async function setPassword(email: string, password: string, keepSession =
     { $set: { passwordHash: await hashPassword(password), failedLogins: 0, lockedUntil: null }, $inc: { sessionVersion: 1 } },
     { returnDocument: "after" },
   );
-  if (!u) throw new AuthError("No such account.");
+  if (!u) throw new AuthError("No such account.", 404);
   if (keepSession) await startSession(u);
 }
 
 export async function changeOwnPassword(email: string, current: string, next: string) {
   const result = await tryPassword(email, current);
-  if (result === "locked") throw new AuthError(lockedMessage(null));
+  if (result === "locked") throw new AuthError(lockedMessage(null), 429);
   if (result === "wrong") throw new AuthError("Your current password is wrong.");
   await setPassword(email, next, true);
 }
@@ -256,6 +263,6 @@ export async function deleteUser(email: string) {
   const { users } = await collections();
   const u = await users.findOne({ _id: email });
   if (!u) return;
-  if (u.role === "admin" && (await adminCountExcluding(email)) === 0) throw new AuthError("You can't remove the last admin.");
+  if (u.role === "admin" && (await adminCountExcluding(email)) === 0) throw new AuthError("You can't remove the last admin.", 409);
   await users.deleteOne({ _id: email });
 }

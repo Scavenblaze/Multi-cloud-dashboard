@@ -1,6 +1,6 @@
 import { Collection } from "mongodb";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { cookieJar } from "@/test/next-mocks.test";
+import { cookieJar } from "@/test/request-mocks.test";
 import { setupTestDb } from "@/test/db.test";
 import { collections } from "./mongodb";
 import { decodeSession, SESSION_COOKIE } from "./session";

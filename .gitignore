@@ -14,12 +14,8 @@
 /coverage
 /e2e/.auth/
 
-# next.js
-/.next/
-/out/
-
-# production
-/build
+# production build (npm run build)
+/dist
 
 # misc
 .DS_Store
@@ -40,7 +36,6 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
-next-env.d.ts
 
 # generated sample exports (npm run sample:generate)
 /sample-data/*.csv

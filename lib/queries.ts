@@ -1,13 +1,12 @@
 import { collections } from "./mongodb";
 import { addDays, daysInMonth, startOfMonth, ymd } from "./dates";
 import { PROVIDERS, type Provider } from "./types";
+import { RANGE_OPTIONS } from "./labels";
 
 export interface Filters {
   days: number;
   provider: Provider | null;
 }
-
-export const RANGE_OPTIONS = [7, 30, 60, 90] as const;
 
 export function parseFilters(sp: Record<string, string | string[] | undefined>, defaultDays = 30): Filters {
   const days = Number(sp.days);

@@ -3,13 +3,7 @@ import { addDays } from "./dates";
 import { getBounds } from "./queries";
 import { getSettings } from "./settings";
 import type { Provider } from "./types";
-
-export type RecType = "idle-vm" | "unattached-disk" | "oversized";
-export const REC_LABEL: Record<RecType, string> = {
-  "idle-vm": "Idle VM",
-  "unattached-disk": "Unattached disk",
-  oversized: "Oversized instance",
-};
+import type { RecType } from "./labels";
 
 export interface Recommendation {
   _id: string;

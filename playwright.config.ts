@@ -26,12 +26,12 @@ export default defineConfig({
     { name: "tablet", use: { ...devices["Galaxy Tab S4"] }, dependencies: ["setup"] },
     { name: "mobile", use: { ...devices["Pixel 5"] }, dependencies: ["setup"] },
   ],
-  // Build once, then serve the production app against the test database.
+  // Build the React client once, then serve it and the Express API in production mode against the test database.
   webServer: {
-    command: `npm run build && npm run start -- --port ${PORT}`,
-    url: baseURL,
+    command: "npm run build && npm start",
+    url: `${baseURL}/api/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,
-    env: { MONGODB_URI, MONGODB_DB, AUTH_SECRET },
+    env: { MONGODB_URI, MONGODB_DB, AUTH_SECRET, PORT: String(PORT) },
   },
 });
