@@ -81,6 +81,13 @@ describe("sendEmail", () => {
     ]);
     log.mockRestore();
   });
+  it("keeps that log entry on one line, even if a service name from a CSV contains line breaks", async () => {
+    const log = vi.spyOn(console, "info").mockImplementation(() => {});
+    vi.stubGlobal("fetch", vi.fn());
+    await sendEmail({ ...msg, subject: "Spike in EC2\n[alerts] forged entry\r" });
+    expect(log.mock.calls[0]![0]).toBe(`[alerts] email not configured; would send "Spike in EC2[alerts] forged entry" to ${msg.to.join(", ")}`);
+    log.mockRestore();
+  });
   it("skips when there is nobody to send to", async () => {
     vi.stubEnv("RESEND_API_KEY", "re_test");
     const fetchMock = vi.fn();
