@@ -6,7 +6,7 @@ import { fields, HttpError, route, text, type Fields } from "../http";
 
 export const settingsRouter = Router();
 
-const SETTING_KEYS = new Set<keyof AppSettings>([
+const SETTING_KEYS: readonly (keyof AppSettings)[] = [
   "requireLogin",
   "alertsEnabled",
   "recipients",
@@ -21,7 +21,7 @@ const SETTING_KEYS = new Set<keyof AppSettings>([
   "oversizedMinVcpus",
   "usdInrRate",
   "defaultDays",
-]);
+];
 
 /** Validates the submitted values of `keys` into a settings patch. Percentages arrive as 0–100 and are stored as fractions. */
 function parsePatch(f: Fields, keys: (keyof AppSettings)[]): Partial<AppSettings> {
@@ -97,9 +97,9 @@ settingsRouter.put(
   route(async (req, res) => {
     await requireAdmin();
     const f = fields(req);
-    const keys = text(f, "_fields")
-      .split(",")
-      .filter((k): k is keyof AppSettings => SETTING_KEYS.has(k as keyof AppSettings));
+    // The keys come from SETTING_KEYS, never from the request, so a name like __proto__ can't reach the patch.
+    const requested = new Set(text(f, "_fields").split(","));
+    const keys = SETTING_KEYS.filter((k) => requested.has(k));
     if (!keys.length) throw new HttpError(400, "Nothing to save.");
 
     if (f.get("_intent") === "reset") {

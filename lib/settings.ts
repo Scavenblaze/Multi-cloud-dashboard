@@ -23,7 +23,10 @@ const env = (key: string, fallback: number) => {
   return Number.isFinite(n) && process.env[key] !== "" && process.env[key] != null ? n : fallback;
 };
 
-export const isEmail = (s: string) => /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(s);
+/** Looks like an email address: one @, a dot in the domain, no spaces, at most 254 characters. Domain labels can't
+ *  contain dots, so the pattern never backtracks: it runs on the public sign-in form, where a pattern like
+ *  `[^@\s]+\.[^@\s]+` could be made to take seconds on one long crafted string. */
+export const isEmail = (s: string) => s.length <= 254 && /^[^@\s]+@[^@\s.]+(?:\.[^@\s.]+)+$/.test(s);
 
 export function parseEmails(raw: string | null | undefined): string[] {
   return (raw ?? "")

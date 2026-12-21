@@ -25,7 +25,9 @@ export function fromHeader(name: string) {
 
 export async function sendEmail(msg: { to: string[]; subject: string; html: string; text: string }): Promise<EmailResult> {
   if (!emailConfigured()) {
-    console.info(`[alerts] email not configured; would send "${msg.subject}" to ${msg.to.join(", ") || "nobody"}`);
+    // one line per entry: the subject can carry service names from an imported CSV
+    const oneLine = (s: string) => s.replace(/[\r\n]+/g, " ");
+    console.info(`[alerts] email not configured; would send "${oneLine(msg.subject)}" to ${oneLine(msg.to.join(", ")) || "nobody"}`);
     return { status: "skipped", error: "Email is not set up (RESEND_API_KEY missing)." };
   }
   if (!msg.to.length) return { status: "skipped", error: "No recipients. Add them in Settings or on the budget." };

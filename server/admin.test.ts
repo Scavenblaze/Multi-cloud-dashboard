@@ -3,7 +3,7 @@ import { sessionFor, setupApi } from "@/test/api.test";
 import { insertCosts } from "@/test/fixtures.test";
 import { createBudget } from "@/lib/budgets";
 import { collections } from "@/lib/mongodb";
-import { getSettings, saveSettings } from "@/lib/settings";
+import { getSavedSettings, getSettings, saveSettings } from "@/lib/settings";
 
 const { api } = setupApi();
 afterEach(() => {
@@ -181,6 +181,16 @@ describe("PUT /api/settings", () => {
     const res = await save(cookie, { _fields: "passwordHash,role" });
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: "Nothing to save." });
+  });
+
+  it("ignores prototype names among the fields, when saving and when resetting", async () => {
+    const cookie = await asAdmin();
+    const sneaky = "__proto__,constructor,prototype,toString,spikeThreshold";
+    expect((await save(cookie, { _fields: sneaky, spikeThreshold: "60", constructor: "y" })).body).toEqual({ ok: "Saved." });
+    expect(await getSavedSettings()).toEqual({ spikeThreshold: 0.6 });
+    expect((await save(cookie, { _fields: sneaky, _intent: "reset" })).body).toEqual({ ok: "Back to defaults." });
+    expect(await getSavedSettings()).toEqual({});
+    expect(({} as Record<string, unknown>).spikeThreshold).toBeUndefined(); // Object.prototype untouched
   });
 
   it("saves every kind of field, converting percentages", async () => {
