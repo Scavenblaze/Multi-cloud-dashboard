@@ -1,4 +1,4 @@
-import "./next-mocks.test";
+import "./request-mocks.test";
 
 // Start every test file from a known environment, whatever the developer's shell exports.
 for (const key of [

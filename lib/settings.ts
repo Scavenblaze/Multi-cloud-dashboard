@@ -1,5 +1,5 @@
-import { cache } from "react";
 import { collections, isDbConfigured } from "./mongodb";
+import { perRequest } from "./request-context";
 
 export interface AppSettings {
   requireLogin: boolean;
@@ -51,8 +51,8 @@ export function defaultSettings(): AppSettings {
   };
 }
 
-/** Effective settings: env-derived defaults overlaid with any DB-saved overrides. Cached per request. */
-export const getSettings = cache(async (): Promise<AppSettings> => {
+/** Effective settings: env-derived defaults overlaid with any DB-saved overrides. Read once per request. */
+export const getSettings = perRequest(async (): Promise<AppSettings> => {
   const defaults = defaultSettings();
   if (!isDbConfigured()) return defaults;
   const { meta } = await collections();

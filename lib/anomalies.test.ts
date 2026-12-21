@@ -1,7 +1,8 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import { clearDb, setupTestDb } from "@/test/db.test";
 import { dailySeries, day, insertCosts } from "@/test/fixtures.test";
-import { detectSpikes, getScopeKeys, getScopeSeries, getSpikeDrivers, SCOPE_LABEL } from "./anomalies";
+import { detectSpikes, getScopeKeys, getScopeSeries, getSpikeDrivers } from "./anomalies";
+import { SCOPE_LABEL } from "./labels";
 import { saveSettings } from "./settings";
 
 setupTestDb();

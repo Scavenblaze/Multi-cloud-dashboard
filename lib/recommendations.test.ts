@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { clearDb, setupTestDb } from "@/test/db.test";
 import { dailySeries, insertCosts, insertResources } from "@/test/fixtures.test";
-import { downsize, getRecommendations, REC_LABEL } from "./recommendations";
+import { downsize, getRecommendations } from "./recommendations";
+import { REC_LABEL } from "./labels";
 import { saveSettings } from "./settings";
 
 setupTestDb();

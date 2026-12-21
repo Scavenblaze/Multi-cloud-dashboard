@@ -1,7 +1,12 @@
+import { readFileSync } from "node:fs";
+import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { THEME_KEY, THEME_SCRIPT } from "./theme";
+import { THEME_KEY } from "./theme";
 
-// Runs the inline <head> script against a stand-in browser.
+// The script index.html loads in <head>, exactly as the browser gets it.
+const THEME_SCRIPT = readFileSync(path.join(__dirname, "../public/theme.js"), "utf8");
+
+// Runs it against a stand-in browser.
 function run(saved: string | null, systemDark: boolean, storageThrows = false) {
   const root = { dataset: {} as Record<string, string> };
   const localStorage = {
@@ -15,7 +20,10 @@ function run(saved: string | null, systemDark: boolean, storageThrows = false) {
   return root.dataset.theme;
 }
 
-describe("THEME_SCRIPT", () => {
+describe("public/theme.js", () => {
+  it("reads the same storage key the theme picker writes", () => {
+    expect(THEME_SCRIPT).toContain(`localStorage.getItem("${THEME_KEY}")`);
+  });
   it("applies a saved light or dark choice", () => {
     expect(run("dark", false)).toBe("dark");
     expect(run("light", true)).toBe("light");
