@@ -1,0 +1,11 @@
+{
+  // Vercel compiles api/index.ts (and the server/ and lib/ files it imports) with the nearest tsconfig. The root one
+  // targets Vite (ES modules with extensionless imports), which Node can't load as-is, so the function is built as
+  // CommonJS instead. Type checking still uses the root tsconfig.json.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "commonjs",
+    "moduleResolution": "node10",
+    "incremental": false
+  }
+}
