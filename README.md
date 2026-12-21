@@ -2,7 +2,7 @@
 
 AWS, Google Cloud and Azure spend in one place. It imports each provider's billing export (CSV), normalizes them into one MongoDB schema, and uses aggregation pipelines to show cost by **provider, service, team tag and day**. It flags **cost spikes** (any day more than 40% above its trailing 7-day average), sends **budget and spike alerts by email** in a **daily update**, and **recommends cuts** (idle VMs, unattached disks, oversized instances). On phones and tablets it switches to a top bar with a slide-in menu, a one-tap light/dark switch and an account menu.
 
-Built with Next.js 16 (App Router), MongoDB and Recharts, and runs on Vercel with a daily Vercel Schedules job.
+Built on the MERN stack: **MongoDB**, **Express 5** on **Node.js**, and **React 19** (a Vite single-page app with React Router), with Recharts for the charts. On Vercel the Express app runs as one Vercel Function, the React build is served as static files, and a daily Vercel Schedules job sends the alerts.
 
 **Live demo:** https://multi-cloud-dashboard-murex.vercel.app (sample data)
 
@@ -62,7 +62,7 @@ MONGODB_URI='mongodb+srv://…' npm run reset-admin -- you@example.com
 
 It sets a new random password (printed once), unlocks the account, makes it an admin and the owner and signs it out everywhere, or re-creates it if it was deleted. Add `MONGODB_DB=…` if you changed the database name. Then sign in, change the password and remove any account you don't recognise. To sign everyone out at once instead, replace `AUTH_SECRET` in Vercel and redeploy.
 
-**Settings → Access → Require sign-in** decides whether signed-out visitors can view the dashboard. When it's off, anyone with the link can look but not change anything. When it's on, `proxy.ts` sends everyone without a session to `/login`, and API routes return 401. The cron route always uses `CRON_SECRET` instead.
+**Settings → Access → Require sign-in** decides whether signed-out visitors can view the dashboard. When it's off, anyone with the link can look but not change anything. When it's on, the Express API answers 401 to everyone without a session (see [server/gate.ts](server/gate.ts)) and the React app sends them to `/login`. The cron route always uses `CRON_SECRET` instead.
 
 Anything changed on the Settings page is saved in MongoDB (`meta` collection, `_id: "settings"`) and overrides the variables above. **Reset to defaults** goes back to them.
 
@@ -78,9 +78,23 @@ npm run seed      # load 90 days of sample data (or use the button in the app)
 npm run dev       # http://localhost:3000
 ```
 
-Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv file.csv.gz ...` imports exports of any size directly, gzipped or not. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets. `npm test` runs the Vitest suite, and `npm run test:coverage` adds a coverage report. The database tests use a throwaway database on the MongoDB at `MONGODB_TEST_URI` (default `mongodb://127.0.0.1:27017`, which the Docker command above provides). `npm run test:e2e` builds the app and runs the Playwright browser tests on desktop, tablet and mobile viewports (run `npx playwright install chromium` once first). CI runs both suites against a MongoDB service on every push and pull request, and scans for committed secrets. See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and handling secrets.
+`npm run dev` starts the Express server with Vite in middleware mode, so the API and the React app share one port and the page hot-reloads as you edit. `npm run build` bundles the client into `dist/`, and `npm start` runs Express in production mode, serving that build and the API (set `PORT` to change the port).
+
+Other scripts: `npm run sample:generate` writes the sample CSVs to `sample-data/` for manual upload. `npm run import -- file.csv file.csv.gz ...` imports exports of any size directly, gzipped or not. `npm run smoke` prints the main aggregations, spikes, recommendations and budgets. `npm test` runs the Vitest suite (the data layer in `lib/`, plus every Express route through [supertest](https://github.com/forwardemail/supertest)), and `npm run test:coverage` adds a coverage report. The database tests use a throwaway database on the MongoDB at `MONGODB_TEST_URI` (default `mongodb://127.0.0.1:27017`, which the Docker command above provides). `npm run test:e2e` builds the app and runs the Playwright browser tests on desktop, tablet and mobile viewports (run `npx playwright install chromium` once first). CI runs both suites against a MongoDB service on every push and pull request, and scans for committed secrets. See [SECURITY.md](SECURITY.md) for reporting vulnerabilities and handling secrets.
 
 ## How it works
+
+### Architecture
+
+```
+client/   React 19 + React Router (Vite). Each page has a loader that fetches its data from the API before it renders.
+server/   Express 5: app.ts (middleware), routes/ (the REST API), views.ts (the data each page needs, redacted for
+          non-admins), gate.ts (the sign-in requirement), security.ts (headers, rate limits, same-origin check)
+lib/      Shared logic on Node: MongoDB access and aggregations, CSV parsers, auth, alerts and email
+api/      The Vercel Function entry: the same Express app
+```
+
+The browser only ever talks to the Express API: `GET /api/overview`, `/api/explore`, `/api/spikes` and so on return what each page needs, and changes go through `POST`, `PUT`, `PATCH` and `DELETE` routes such as `/api/budgets`, `/api/settings`, `/api/users` and `/api/import` (multipart uploads via multer). Sessions are signed `httpOnly` cookies; every route that changes data checks the role on the server.
 
 ### One schema for three clouds
 
