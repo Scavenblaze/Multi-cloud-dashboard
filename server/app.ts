@@ -26,16 +26,18 @@ export function createApp({ dev = false, serveClient }: AppOptions = {}): Expres
   app.set("json replacer", encodeDates);
 
   app.use(securityHeaders({ dev }));
+  // API answers depend on who's signed in, so none may be cached. Set first, so the early refusals below
+  // (429, cross-site 403, sign-in 401) carry it too.
+  app.use("/api", (_req, res, next) => {
+    res.set("Cache-Control", "no-store");
+    next();
+  });
   app.use(rateLimits);
   app.use(sameOrigin);
   app.use(cookieParser());
   app.use(signInGate);
   app.use(
     "/api",
-    (_req, res, next) => {
-      res.set("Cache-Control", "no-store"); // answers depend on who's signed in
-      next();
-    },
     express.json({ limit: "100kb" }),
     express.text({ type: "application/x-www-form-urlencoded", limit: "100kb" }),
     apiRouter,

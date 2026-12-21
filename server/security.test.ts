@@ -203,8 +203,23 @@ describe("headers", () => {
     expect(Object.fromEntries(all.headers.map((h) => [h.key, h.value]))).toEqual(SECURITY_HEADERS);
   });
 
-  it("never lets API answers be cached", async () => {
+  it("never lets API answers be cached, including the early refusals", async () => {
     expect((await api().get("/api/health")).headers["cache-control"]).toBe("no-store");
+    expect((await api().get("/api/nope")).headers["cache-control"]).toBe("no-store");
+    const crossSite = await api().post("/api/budgets").set("Origin", "https://evil.example").send({});
+    expect(crossSite.status).toBe(403);
+    expect(crossSite.headers["cache-control"]).toBe("no-store");
+    const ip = { "x-forwarded-for": "203.0.113.77" };
+    for (let i = 0; i < 10; i++) await api().post("/api/auth/login").set(ip).send({});
+    const limited = await api().post("/api/auth/login").set(ip).send({});
+    expect(limited.status).toBe(429);
+    expect(limited.headers["cache-control"]).toBe("no-store");
+    await sessionFor("admin"); // the gate applies once an admin exists
+    await saveSettings({ requireLogin: true });
+    __resetGateCache();
+    const gated = await api().get("/api/overview");
+    expect(gated.status).toBe(401);
+    expect(gated.headers["cache-control"]).toBe("no-store");
   });
 });
 
