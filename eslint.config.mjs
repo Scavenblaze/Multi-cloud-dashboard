@@ -1,18 +1,33 @@
 import { defineConfig, globalIgnores } from "eslint/config";
-import nextVitals from "eslint-config-next/core-web-vitals";
-import nextTs from "eslint-config-next/typescript";
+import js from "@eslint/js";
+import tseslint from "typescript-eslint";
+import reactHooks from "eslint-plugin-react-hooks";
+import globals from "globals";
 
-const eslintConfig = defineConfig([
-  ...nextVitals,
-  ...nextTs,
-  // Override default ignores of eslint-config-next.
-  globalIgnores([
-    // Default ignores of eslint-config-next:
-    ".next/**",
-    "out/**",
-    "build/**",
-    "next-env.d.ts",
-  ]),
+export default defineConfig([
+  globalIgnores(["dist/**", "coverage/**", "playwright-report/**", "test-results/**"]),
+  js.configs.recommended,
+  ...tseslint.configs.recommended,
+  reactHooks.configs.flat.recommended,
+  {
+    languageOptions: { globals: { ...globals.node, ...globals.browser } },
+  },
+  {
+    // The browser bundle must never pull in database or server code. Type-only imports are fine: they vanish.
+    files: ["client/**/*.{ts,tsx}"],
+    rules: {
+      "@typescript-eslint/no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/server/*", "@/lib/*", "!@/lib/labels", "!@/lib/format", "!@/lib/types", "!@/lib/dates", "!@/lib/nav", "!@/lib/theme", "!@/lib/wire", "!@/lib/fixes"],
+              allowTypeImports: true,
+              message: "Client code may only import the browser-safe lib modules; use `import type` for server types.",
+            },
+          ],
+        },
+      ],
+    },
+  },
 ]);
-
-export default eslintConfig;
